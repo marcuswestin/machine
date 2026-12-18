@@ -1,27 +1,89 @@
 [
-  // Shift+movement enters Visual via vim.remap (Normal: v+motion; Visual: extend with the
-  // same motion). Bare arrows in Visual and j/k/up/down in settings use gj/gk so wrapped
-  // lines stay inside VSCodeVim. alt+shift+* stays on VS Code commands for search/multi-cursor.
+  // Shortcut index: docs/keyboard-shortcuts.md in the machine repo.
+  //
+  // ⌘ Shift M │ Open the Markdown preview beside the source; from the preview, close it.
+  {
+    "key": "cmd+shift+m",
+    "command": "markdown.showPreviewToSide",
+    "when": "editorLangId == markdown && !notebookEditorFocused"
+  },
+  {
+    "key": "cmd+shift+m",
+    "command": "workbench.action.closeActiveEditor",
+    "when": "activeWebviewPanelId == 'markdown.preview' || activeCustomEditorId == 'vscode.markdown.preview.editor'"
+  },
+  // Remove the built-in and extension preview bindings, without affecting other commands on these keys.
+  {
+    "key": "cmd+shift+v",
+    "command": "-markdown.showPreview",
+    "when": "editorLangId == markdown && !notebookEditorFocused"
+  },
+  {
+    "key": "cmd+shift+v",
+    "command": "-markdown.extension.closePreview",
+    "when": "activeWebviewPanelId == 'markdown.preview'"
+  },
+  {
+    "key": "cmd+k v",
+    "command": "-markdown.showPreviewToSide",
+    "when": "editorLangId == markdown && !notebookEditorFocused"
+  },
+  {
+    "key": "cmd+k v",
+    "command": "-markdown.extension.closePreview",
+    "when": "activeWebviewPanelId == 'markdown.preview'"
+  },
+  // Fall back to closing the panel when the more specific bindings below don't apply.
+  {
+    "key": "shift+cmd+j",
+    "command": "workbench.action.closePanel"
+  },
+  // ⌘ Shift J/K
+  //    Add a cursor below/above outside Search. (⌥ Shift ↓/↑)
   {
     "key": "alt+shift+down",
     "command": "editor.action.insertCursorBelow",
-    "when": "editorTextFocus"
+    "when": "editorTextFocus && !inSearchEditor"
+  },
+  {
+    "key": "cmd+shift+j",
+    "command": "editor.action.insertCursorBelow",
+    "when": "editorTextFocus && !inSearchEditor"
   },
   {
     "key": "alt+shift+up",
     "command": "editor.action.insertCursorAbove",
-    "when": "editorTextFocus"
+    "when": "editorTextFocus && !inSearchEditor"
   },
   {
-    "key": "alt+shift+j",
+    "key": "cmd+shift+k",
+    "command": "editor.action.insertCursorAbove",
+    "when": "editorTextFocus && !inSearchEditor"
+  },
+  // ⌘ Shift J/K
+  //    Next/previous search result in Search. (⌥ Shift ↓/↑)
+  {
+    "key": "cmd+shift+j",
     "command": "search.action.focusNextSearchResult",
-    "when": "hasSearchResult || inSearchEditor"
+    "when": "inSearchEditor || (hasSearchResult && !editorTextFocus)"
   },
   {
-    "key": "alt+shift+k",
+    "key": "cmd+shift+k",
     "command": "search.action.focusPreviousSearchResult",
-    "when": "hasSearchResult || inSearchEditor"
+    "when": "inSearchEditor || (hasSearchResult && !editorTextFocus)"
   },
+  {
+    "key": "alt+shift+down",
+    "command": "search.action.focusNextSearchResult",
+    "when": "inSearchEditor || (hasSearchResult && !editorTextFocus)"
+  },
+  {
+    "key": "alt+shift+up",
+    "command": "search.action.focusPreviousSearchResult",
+    "when": "inSearchEditor || (hasSearchResult && !editorTextFocus)"
+  },
+  // ⌃ J/K
+  //    Move the current line down/up. (⌥ ↓/↑)
   {
     "key": "ctrl+k",
     "command": "editor.action.moveLinesUpAction",
@@ -32,6 +94,8 @@
     "command": "editor.action.moveLinesDownAction",
     "when": "editorTextFocus && !editorReadonly"
   },
+  // ⌃ Shift J/K
+  //    Copy the current line down/up. (⌃ Shift ↓/↑)
   {
     "key": "ctrl+shift+k",
     "command": "editor.action.copyLinesUpAction",
@@ -42,6 +106,18 @@
     "command": "editor.action.copyLinesDownAction",
     "when": "editorTextFocus && !editorReadonly"
   },
+  {
+    "key": "ctrl+shift+up",
+    "command": "editor.action.copyLinesUpAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "ctrl+shift+down",
+    "command": "editor.action.copyLinesDownAction",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  // Shift H/L
+  //    Start or extend a selection left/right. (Shift ←/→)
   {
     "key": "shift+left",
     "command": "vim.remap",
@@ -270,6 +346,7 @@
     "command": "cursorWordPartRight",
     "when": "textInputFocus"
   },
+  // ⌘ ↩ │ Accept a visible Cursor suggestion or Continue jump.
   {
     "key": "cmd+enter",
     "command": "editor.action.acceptCursorTabSuggestion",
@@ -295,6 +372,7 @@
     "command": "-cursorai.action.acceptAndRunGenerateInTerminal",
     "when": "terminalFocus && terminalHasBeenCreated || terminalProcessSupported && @terminal.acceptAndRunPromptBarEnabled"
   },
+  // ⌘ Shift B │ Run the build task, then restart the extension host.
   {
     "key": "cmd+shift+b",
     "command": "extension.multiCommand.execute",
@@ -306,6 +384,8 @@
       ]
     }
   },
+  // ⌃ ⌘ J/K
+  //    Next/previous blank line outside diffs. (⌃ ⌘ ↓/↑) (⌃ ↓/↑)
   {
     "key": "ctrl+[ArrowUp]",
     "command": "cursorMove",
@@ -324,6 +404,65 @@
       "by": "wrappedLine"
     }
   },
+  {
+    "key": "ctrl+cmd+k",
+    "command": "cursorMove",
+    "when": "editorTextFocus && !isInDiffEditor",
+    "args": {
+      "to": "prevBlankLine",
+      "by": "wrappedLine"
+    }
+  },
+  {
+    "key": "ctrl+cmd+j",
+    "command": "cursorMove",
+    "when": "editorTextFocus && !isInDiffEditor",
+    "args": {
+      "to": "nextBlankLine",
+      "by": "wrappedLine"
+    }
+  },
+  {
+    "key": "ctrl+cmd+up",
+    "command": "cursorMove",
+    "when": "editorTextFocus && !isInDiffEditor",
+    "args": {
+      "to": "prevBlankLine",
+      "by": "wrappedLine"
+    }
+  },
+  {
+    "key": "ctrl+cmd+down",
+    "command": "cursorMove",
+    "when": "editorTextFocus && !isInDiffEditor",
+    "args": {
+      "to": "nextBlankLine",
+      "by": "wrappedLine"
+    }
+  },
+  // ⌃ ⌘ J/K
+  //    Next/previous change in a diff. (⌃ ⌘ ↓/↑)
+  {
+    "key": "ctrl+cmd+k",
+    "command": "workbench.action.compareEditor.previousChange",
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+cmd+j",
+    "command": "workbench.action.compareEditor.nextChange",
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+cmd+up",
+    "command": "workbench.action.compareEditor.previousChange",
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  {
+    "key": "ctrl+cmd+down",
+    "command": "workbench.action.compareEditor.nextChange",
+    "when": "editorTextFocus && isInDiffEditor"
+  },
+  // ⌘ ; │ Step into the next call while debugging.
   {
     "key": "cmd+;",
     "command": "workbench.action.debug.stepInto"
@@ -348,6 +487,7 @@
     "key": "ctrl+d",
     "command": "workbench.action.debug.start"
   },
+  // ⌥ F8 │ Disable Alt+F8 for jumping to the next problem.
   {
     "key": "alt+f8",
     "command": "-editor.action.marker.next",
@@ -360,6 +500,18 @@
   {
     "key": "cmd+[BracketLeft]",
     "command": "editor.action.marker.nextInFiles"
+  },
+  // ⌃ ⌘ ] | Previous problem in the current file.
+  {
+    "key": "ctrl+cmd+[BracketRight]",
+    "command": "editor.action.marker.prev",
+    "when": "editorTextFocus"
+  },
+  // ⌃ ⌘ [ | Previous problem across files.
+  {
+    "key": "ctrl+cmd+[BracketLeft]",
+    "command": "editor.action.marker.prevInFiles",
+    "when": "editorTextFocus"
   },
   {
     "key": "shift+alt+cmd+m",
@@ -451,6 +603,20 @@
     "key": "ctrl+shift+n",
     "command": "workbench.action.nextPanelView"
   },
+  // ⌃ Shift P | Previous panel view while the panel has focus.
+  {
+    "key": "ctrl+shift+p",
+    "command": "workbench.action.previousPanelView",
+    "when": "isMac && panelFocus"
+  },
+  // ⌘ ⌃ W
+  //    Close the focused file and discard unsaved edits
+  {
+    "key": "cmd+ctrl+w",
+    "command": "workbench.action.revertAndCloseActiveEditor",
+    "when": "isMac && editorFocus && !isInDiffEditor && (resourceScheme == file || resourceScheme == untitled)"
+  },
+  // ⌘ J │ Switch focus between the terminal and editor instead of toggling the panel.
   {
     "key": "cmd+j",
     "command": "-workbench.action.togglePanel"
@@ -464,10 +630,6 @@
     "key": "cmd+j",
     "command": "workbench.action.focusActiveEditorGroup",
     "when": "terminalFocus"
-  },
-  {
-    "key": "shift+cmd+j",
-    "command": "workbench.action.closePanel"
   },
   {
     "key": "cmd+;",
@@ -522,6 +684,30 @@
   {
     "key": "ctrl+shift+alt+right",
     "command": "-cursorWordPartRightSelect",
+    "when": "textInputFocus"
+  },
+  // ⌃ ⌘ H/L
+  //    Move left/right by word part. (⌃ ←/→)
+  {
+    "key": "ctrl+cmd+h",
+    "command": "cursorWordPartLeft",
+    "when": "textInputFocus"
+  },
+  {
+    "key": "ctrl+cmd+l",
+    "command": "cursorWordPartRight",
+    "when": "textInputFocus"
+  },
+  // ⌃ ⌘ Shift H/L
+  //    Select left/right by word part. (⌃ Shift ←/→)
+  {
+    "key": "ctrl+cmd+shift+h",
+    "command": "cursorWordPartLeftSelect",
+    "when": "textInputFocus"
+  },
+  {
+    "key": "ctrl+cmd+shift+l",
+    "command": "cursorWordPartRightSelect",
     "when": "textInputFocus"
   },
   {
@@ -695,6 +881,7 @@
     "command": "-editor.action.inlineSuggest.commit",
     "when": "inlineEditIsVisible && tabShouldAcceptInlineEdit && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible || inlineSuggestionHasIndentationLessThanTabSize && inlineSuggestionVisible && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible || inlineEditIsVisible && inlineSuggestionHasIndentationLessThanTabSize && inlineSuggestionVisible && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible || inlineEditIsVisible && inlineSuggestionVisible && tabShouldAcceptInlineEdit && !editorHoverFocused && !editorTabMovesFocus && !suggestWidgetVisible"
   },
+  // o │ Start a new line after the current text in Vim Normal mode, in Markdown or MDX.
   {
     "key": "o",
     "command": "vim.remap",
@@ -706,6 +893,7 @@
     },
     "when": "editorTextFocus && vim.active && vim.mode == 'Normal' && !editorReadonly && (editorLangId == markdown || editorLangId == mdx)"
   },
+  // ⌃ Shift A │ Stage the whole file, not just the current hunk, then advance the list selection.
   {
     "key": "ctrl+shift+a",
     "command": "extension.multiCommand.execute",
@@ -719,6 +907,12 @@
     },
     "when": "!operationInProgress && (isInDiffEditor || git.activeResourceHasUnstagedChanges)"
   },
+  // ⌃ ⌥ Shift A │ Stage the current Git hunk in an unstaged inline or side-by-side diff.
+  {
+    "key": "ctrl+alt+shift+a",
+    "command": "git.diff.stageHunk",
+    "when": "editorTextFocus && isInDiffEditor && resourceScheme == file && !operationInProgress && diffEditorOriginalUri =~ /^git\\:.*%22ref%22%3A%22~%22%7D$/"
+  },
   {
     "key": "ctrl+c",
     "command": "gitlens.toggleFileChanges",
@@ -728,10 +922,12 @@
     "key": "alt+d",
     "command": "workbench.action.toggleInlineDiffs"
   },
+  // ⌥ E │ Switch between inline and side-by-side Git diffs.
   {
     "key": "alt+e",
     "command": "toggle.diff.renderSideBySide"
   },
+  // ⌘ N, ⌘ N │ Start a new agent from the empty agent workspace.
   {
     "key": "cmd+n cmd+n",
     "command": "glass.newAgentFromKeyboard",
@@ -742,9 +938,16 @@
     "command": "-glass.newAgentFromKeyboard",
     "when": "glassNoModalOpen && isGlassEmptyWorkspace"
   },
+  // ⌥ Y/N
+  //    Accept/reject the current Cursor AI edit
   {
     "key": "alt+n",
     "command": "editor.action.inlineDiffs.rejectPartialEdit",
+    "when": "editorTextFocus && inlineDiffs.activeEditorWithDiffs"
+  },
+  {
+    "key": "alt+y",
+    "command": "editor.action.inlineDiffs.acceptPartialEdit",
     "when": "editorTextFocus && inlineDiffs.activeEditorWithDiffs"
   },
   {

@@ -28,3 +28,4 @@ just check                     # Validate the repo and this Mac's health (read-o
 ```
 
 See [configuration commands](docs/configuration-workflow.md) for details.
+See [keyboard shortcuts](docs/keyboard-shortcuts.md) for the central shortcut index.

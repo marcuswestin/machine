@@ -126,6 +126,16 @@ activation only when the option does not exist or macOS requires a special path.
 
 ## Editing Rules
 
+- `docs/keyboard-shortcuts.md` is the central index for all keybindings and
+  keyboard shortcuts tracked by this repo, including app bindings, macOS defaults,
+  window-manager shortcuts, and Vim keystrokes. Update the index in the same
+  change whenever a shortcut is added, removed, disabled, remapped, or its
+  behavior, alias, or scope changes.
+  Use granular `### App - Task` headings. Keep Cursor's core sections in this
+  order: Movement, Selection, Editing, Search.
+  Merge one-entry groups into a single `App - Misc` section per app or macOS.
+  Leave one blank line between shortcut entries, keeping their key lines and
+  descriptions together.
 - Use `apply_patch` for file edits.
 - Keep active config conservative and deterministic for fresh machines.
 - Do not import current-machine state into active config unless explicitly asked.

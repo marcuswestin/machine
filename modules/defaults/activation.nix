@@ -8,7 +8,14 @@ let
   # Use XML plist fragments, not old-style ASCII ({ enabled = 0; ... }): `defaults write
   # -dict-add` parses bare 0 / 49 as <string>, not <false/> / <integer>, and HIToolbox
   # ignores wrongly-typed entries--silently leaving a shortcut unchanged.
+  disabledHotkey = "<dict><key>enabled</key><false/></dict>";
   configuredSymbolicHotkeys = {
+    # Mission Control (Control-Up) and its Shift variant.
+    "32" = disabledHotkey;
+    "34" = disabledHotkey;
+    # Application windows / App Exposé (Control-Down) and its Shift variant.
+    "33" = disabledHotkey;
+    "35" = disabledHotkey;
     # Previous input source (Control-Space), reserved for Raycast.
     "60" = ''
       <dict>
