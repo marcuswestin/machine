@@ -11,7 +11,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "BenchCore", dependencies: [.product(name: "Copus", package: "swift-opus")],
-                path: ".", exclude: ["Tests", "App", "Models", "OmiBench.xcodeproj", "Info.plist", "OmiBench.entitlements", "README.md", "AGENTS.md", "install.sh", "Licenses", "Fixtures"],
+                path: ".", exclude: ["Tests", "App", "Models", "OmiBench.xcodeproj", "Info.plist", "OmiBench.entitlements", "README.md", "AGENTS.md", "ROADMAP.md", "JOURNAL.md", "install.sh", "Licenses", "Fixtures"],
                 sources: ["BLE", "Storage", "Audio"]),
         .testTarget(name: "BenchCoreTests", dependencies: ["BenchCore"], path: "Tests")
     ],

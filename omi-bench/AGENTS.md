@@ -4,6 +4,9 @@ Follow the parent [AGENTS.md](../AGENTS.md). Run commands in [README.md](README.
 
 ## Read first
 
+- [ROADMAP.md](ROADMAP.md) separates agreed behavior from proposed thresholds and lists implementation checks. [README.md](README.md) describes the shipped build.
+- Every agent, including subagents, appends one short line to [JOURNAL.md](JOURNAL.md) per completed work unit. Use local time from `date '+%Y-%m-%d %H:%M %Z'`, role, outcome and check or blocker. Append only. Re-read the tail before patching and retry concurrent edits. Keep private data out. The orchestrator verifies entries before handoff.
+
 - App/OmiBench.swift owns navigation and the shared mic. App/PendantView.swift shows its status and controls imports. BLE/OmiBridge.swift owns CoreBluetooth, mute readback and transfer state. Inspect the pinned firmware and custody links in README before changing commands.
 - BLE/Ring.swift validates framing. BLE/Spool.swift verifies durable packets. BLE/AutomaticCursor.swift tracks new audio by pendant and ring. Automatic sync must never advance the pendant read head. Preserve duplicates when uncertain.
 - Storage/RecordingStore.swift and Publication.swift separate local saves from Drive copies. Never evict originals. Storage/Transcript.swift defines results.
