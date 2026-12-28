@@ -136,3 +136,14 @@
 - 2026-12-28 17:01 EST · Library test review · Checked navigation, scrolling, playback, messages and search. Retained route recovery and speaker attribution checks.
 - 2026-12-28 17:01 EST · Integration · Removed retired bookmark and topic grouping paths, pruned empty-search and duplicate checks, and scoped simulator assertions to relevant screens. Passed 191 host tests, 11 BLE fixtures and 18 dark-mode launches. Signed relaunch resumed imports.
 - 2026-12-28 17:04 EST · Import recovery · Persisted the authorized batch before writing windows. Verified restart after each window and recovery of newer samples with 193 host tests. Signed relaunch resumed automatic polling.
+- 2026-12-28 18:08 EST · Speech research · Compared local ASR, diarization, enrollment and streaming command options. Recorded experiment criteria and source links in ROADMAP.
+- 2026-12-28 18:08 EST · Mac worker · Built and launched the local transcription app. Verified model availability, queue progress, iCloud publication and direct returns.
+- 2026-12-28 18:08 EST · LAN · Verified pairing and authenticated local transfer by loopback and on the paired devices. Added live status and one-time enrollment codes.
+- 2026-12-28 18:08 EST · Mac UI · Added status, persisted activity log, icons and folder controls. Replaced the menu animation timeline after a hang. Confirmed queue progress and bounded memory after relaunch.
+- 2026-12-28 18:08 EST · Header and pairing UI · Added pinned headers, a centered keypad and automatic submission. Checked the signed phone and dark-mode simulator.
+- 2026-12-28 18:08 EST · Processing review · Investigated delayed Current updates. Verified installed models and traced queue starvation during continuous refreshes. Confirmed direct jobs after the scheduling change.
+- 2026-12-28 18:08 EST · iCloud intake · Added verified import of missing runs. Checked idempotence in host tests and confirmed imported results on the phone.
+- 2026-12-28 18:08 EST · Toolbar · Added Mac connectivity and job counts. Repaired missing model injection on restored Mac pages and confirmed a stable process.
+- 2026-12-28 18:08 EST · Simulator QA · Retried after CoreSimulator service trouble. All 18 dark-mode launches completed.
+- 2026-12-28 18:08 EST · Integration · Updated tap feedback, release status and storage, battery and summary notifications. Passed 196 host tests and four network tests. Signed phone resumed imports.
+- 2026-12-28 18:08 EST · Mac design · Reviewed rendered overview and conversation library mockups with synthetic content.
