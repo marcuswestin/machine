@@ -134,7 +134,9 @@ private struct GroupTranscript: View {
                         commentRun: comments.last?.runs.first?.id)
         let transcripts = processing.archive.transcripts
         let rows = group.map { transcripts.groups[$0.id] ?? [] } ?? transcripts.current
-        let visibleRows = group == nil ? rows.suffix(currentLimit) : rows[...]
+        // SwiftUI can still request old indices while a new tail is being laid out.
+        // Keep the visible collection zero-based even as the library grows.
+        let visibleRows = group == nil ? Array(rows.suffix(currentLimit)) : rows
         ScrollViewReader { proxy in
             List {
                 if let group {
@@ -208,19 +210,19 @@ private struct GroupTranscript: View {
             }
             .onScrollPhaseChange { old, phase, context in
                 let layout = Layout(context.geometry)
-                scroll.phaseChanged(userDriven: phase == .interacting || phase == .decelerating,
-                                    nearBottom: layout.nearBottom)
+                scroll.phaseChanged(userDriven: phase == .tracking || phase == .interacting || phase == .decelerating,
+                                    atBottom: layout.atBottom)
                 if old == .animating && phase == .idle && scroll.following && !layout.atBottom {
                     anchorRequest += 1
                 }
             }
             .onScrollGeometryChange(for: Layout.self, of: Layout.init) { old, new in
                 let resized = old.contentHeight != new.contentHeight || old.viewportHeight != new.viewportHeight
-                if scroll.geometryChanged(resized: resized, nearBottom: new.nearBottom, atBottom: new.atBottom) {
+                if scroll.geometryChanged(resized: resized, atBottom: new.atBottom) {
                     anchorRequest += 1
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .overlay(alignment: .bottomTrailing) {
                 if !scroll.following {
                     HStack {
                         Spacer()
@@ -231,6 +233,7 @@ private struct GroupTranscript: View {
                         .labelStyle(.iconOnly)
                         .buttonStyle(.glass)
                         .padding(.trailing, 16)
+                        .padding(.bottom, 12)
                         .accessibilityIdentifier("transcript.latest")
                         .accessibilityHint("Scroll to the newest message")
                     }
@@ -308,14 +311,12 @@ private struct GroupTranscript: View {
     private struct Layout: Equatable {
         let contentHeight: CGFloat
         let viewportHeight: CGFloat
-        let nearBottom: Bool
         let atBottom: Bool
 
         init(_ geometry: ScrollGeometry) {
             contentHeight = geometry.contentSize.height
             viewportHeight = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             let distance = contentHeight + geometry.contentInsets.bottom - geometry.visibleRect.maxY
-            nearBottom = distance <= 72
             atBottom = distance <= 1
         }
     }

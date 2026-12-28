@@ -7,21 +7,21 @@ struct TranscriptScroll {
         following = !focused
     }
 
-    mutating func userMoved(nearBottom: Bool) {
-        following = nearBottom
-        if nearBottom { hasNewContent = false }
+    mutating func userMoved(atBottom: Bool) {
+        following = atBottom
+        if atBottom { hasNewContent = false }
     }
 
-    mutating func phaseChanged(userDriven: Bool, nearBottom: Bool) {
-        if userDriven || userScrolling { userMoved(nearBottom: nearBottom) }
+    mutating func phaseChanged(userDriven: Bool, atBottom: Bool) {
+        if userDriven || userScrolling { userMoved(atBottom: atBottom) }
         userScrolling = userDriven
     }
 
     // Changes in row height and safe-area insets can arrive after the first
     // scroll. Idle geometry alone must never resume following a focused line.
-    mutating func geometryChanged(resized: Bool, nearBottom: Bool, atBottom: Bool) -> Bool {
+    mutating func geometryChanged(resized: Bool, atBottom: Bool) -> Bool {
         if userScrolling {
-            userMoved(nearBottom: nearBottom)
+            userMoved(atBottom: atBottom)
             return false
         }
         return resized && following && !atBottom
@@ -33,6 +33,6 @@ struct TranscriptScroll {
     }
 
     mutating func jumpToLatest() {
-        userMoved(nearBottom: true)
+        userMoved(atBottom: true)
     }
 }

@@ -4,25 +4,24 @@ import XCTest
 final class TranscriptScrollTests: XCTestCase {
     func testLateLayoutChangesKeepTheTailVisibleWithoutRepeatedScrolls() {
         var scroll = TranscriptScroll(focused: false)
-        XCTAssertTrue(scroll.geometryChanged(resized: true, nearBottom: true, atBottom: false))
-        XCTAssertFalse(scroll.geometryChanged(resized: false, nearBottom: false, atBottom: false))
-        XCTAssertTrue(scroll.geometryChanged(resized: true, nearBottom: false, atBottom: false))
-        XCTAssertFalse(scroll.geometryChanged(resized: true, nearBottom: true, atBottom: true))
+        XCTAssertTrue(scroll.geometryChanged(resized: true, atBottom: false))
+        XCTAssertFalse(scroll.geometryChanged(resized: false, atBottom: false))
+        XCTAssertFalse(scroll.geometryChanged(resized: true, atBottom: true))
         XCTAssertTrue(scroll.following)
     }
 
     func testOnlyUserScrollCanResumeFollowingAfterFocusOrScrollback() {
         var scroll = TranscriptScroll(focused: true)
-        XCTAssertFalse(scroll.geometryChanged(resized: true, nearBottom: true, atBottom: true))
+        XCTAssertFalse(scroll.geometryChanged(resized: true, atBottom: true))
         XCTAssertFalse(scroll.following)
-        scroll.phaseChanged(userDriven: true, nearBottom: true)
+        scroll.phaseChanged(userDriven: true, atBottom: true)
         XCTAssertFalse(scroll.contentArrived())
-        XCTAssertFalse(scroll.geometryChanged(resized: true, nearBottom: false, atBottom: false))
-        scroll.phaseChanged(userDriven: false, nearBottom: false)
-        XCTAssertFalse(scroll.geometryChanged(resized: true, nearBottom: true, atBottom: false))
+        XCTAssertFalse(scroll.geometryChanged(resized: true, atBottom: false))
+        scroll.phaseChanged(userDriven: false, atBottom: false)
+        XCTAssertFalse(scroll.geometryChanged(resized: true, atBottom: false))
         XCTAssertFalse(scroll.following)
-        scroll.phaseChanged(userDriven: true, nearBottom: false)
-        scroll.phaseChanged(userDriven: false, nearBottom: true)
+        scroll.phaseChanged(userDriven: true, atBottom: false)
+        scroll.phaseChanged(userDriven: false, atBottom: true)
         XCTAssertTrue(scroll.contentArrived())
     }
 
@@ -32,15 +31,17 @@ final class TranscriptScrollTests: XCTestCase {
         XCTAssertTrue(scroll.contentArrived())
         XCTAssertFalse(scroll.hasNewContent)
 
-        scroll.userMoved(nearBottom: false)
+        scroll.phaseChanged(userDriven: true, atBottom: true)
+        XCTAssertFalse(scroll.geometryChanged(resized: false, atBottom: false))
+        scroll.phaseChanged(userDriven: false, atBottom: false)
         XCTAssertFalse(scroll.following)
         XCTAssertFalse(scroll.hasNewContent)
         XCTAssertFalse(scroll.contentArrived())
         XCTAssertTrue(scroll.hasNewContent)
-        scroll.userMoved(nearBottom: false)
+        scroll.userMoved(atBottom: false)
         XCTAssertTrue(scroll.hasNewContent)
 
-        scroll.userMoved(nearBottom: true)
+        scroll.userMoved(atBottom: true)
         XCTAssertTrue(scroll.following)
         XCTAssertFalse(scroll.hasNewContent)
         XCTAssertTrue(scroll.contentArrived())
