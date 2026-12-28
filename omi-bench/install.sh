@@ -11,8 +11,8 @@ case "${1:-install}" in
   test) exec swift test ;;
   simulator) build -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO; exit ;;
   unsigned) build -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO; exit ;;
-  install|trial|voice-trial|qa-import) ;;
-  *) echo "Usage: $0 [install|trial|voice-trial|qa-import|test|simulator|unsigned]" >&2; exit 2 ;;
+  install|trial|voice-trial|qa-import|rebuild|model-qa|community-qa) ;;
+  *) echo "Usage: $0 [install|trial|voice-trial|qa-import|rebuild|model-qa|community-qa|test|simulator|unsigned]" >&2; exit 2 ;;
 esac
 
 if [[ -z "${TEAM_ID:-}" ]]; then
@@ -53,7 +53,20 @@ xcrun devicectl device info details --device "$phone" --timeout 30 >/dev/null ||
   exit 1
 }
 xcrun devicectl device install app --device "$phone" "$app"
-if [[ ${1:-install} == qa-import ]]; then
+if [[ ${1:-install} == community-qa ]]; then
+  xcrun devicectl device process launch --device "$phone" "$bundle" --community-qa
+elif [[ ${1:-install} == model-qa ]]; then
+  fixtures=$(mktemp -d)
+  trap 'rm -rf "$fixtures"; rm -f "$inventory/devices.json"; rmdir "$inventory"' EXIT
+  bash Fixtures/model-qa.sh "$fixtures"
+  domain=(--device "$phone" --domain-type appDataContainer --domain-identifier "$bundle")
+  folder="model-qa-$(uuidgen)"
+  xcrun devicectl device copy to "${domain[@]}" --source "$fixtures/model-qa" --destination "Documents/$folder"
+  xcrun devicectl device process launch --device "$phone" "$bundle" --model-qa "$folder"
+elif [[ ${1:-install} == rebuild ]]; then
+  echo "Rebuilding speaker evidence and groups from saved recordings."
+  xcrun devicectl device process launch --device "$phone" "$bundle" --rebuild-groups
+elif [[ ${1:-install} == qa-import ]]; then
   echo "Enabling new pendant imports and local transcription. Use only with consent."
   xcrun devicectl device process launch --device "$phone" "$bundle" --qa-import
 elif [[ ${1:-install} == voice-trial ]]; then
@@ -90,7 +103,9 @@ elif [[ ${1:-install} == trial ]]; then
   done
   xcrun devicectl device process launch --device "$phone" "$bundle" --disposable-fixtures --test-local-model --compare-apple
 else
-  if [[ -n "${OMI_TEST_CLIP:-}" ]]; then
+  if [[ -n "${OMI_PLAY_CLIP:-}" ]]; then
+    xcrun devicectl device process launch --device "$phone" "$bundle" --verify-playback "$OMI_PLAY_CLIP"
+  elif [[ -n "${OMI_TEST_CLIP:-}" ]]; then
     xcrun devicectl device process launch --device "$phone" "$bundle" --verify-clip "$OMI_TEST_CLIP"
   else
     xcrun devicectl device process launch --device "$phone" "$bundle"
