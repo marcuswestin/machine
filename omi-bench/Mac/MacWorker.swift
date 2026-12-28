@@ -196,7 +196,7 @@ final class MacWorker: ObservableObject {
             try await Task.detached { try store.publishRemote(run, for: job.clip, in: job.folder) }.value
             processed += 1
             detail = "Published to iCloud"
-            record(run.failure == nil ? "iCloud transcription published" : "No speech recognized · saved to iCloud")
+            record(run.failure.map { "\($0) Saved to iCloud" } ?? "iCloud transcription published")
         } catch {
             detail = "iCloud: \(error.localizedDescription)"
             let error = error as NSError
@@ -222,10 +222,10 @@ final class MacWorker: ObservableObject {
         let started = ProcessInfo.processInfo.systemUptime
         let segments: [Segment]
         do { segments = try await engine.run(audio) }
-        catch ModelError.noSpeech {
+        catch let error as ModelError where error == .noSpeech || error == .tooShort {
             return Transcript(recording: recording, engine: engine.name, version: engine.version,
                               elapsed: ProcessInfo.processInfo.systemUptime - started, segments: [],
-                              failure: ModelError.noSpeech.localizedDescription)
+                              failure: error.localizedDescription)
         }
         let run = Transcript(recording: recording, engine: engine.name, version: engine.version,
                              elapsed: ProcessInfo.processInfo.systemUptime - started, segments: segments)

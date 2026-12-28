@@ -13,13 +13,14 @@ protocol LocalEngine: Sendable {
 }
 
 enum ModelError: LocalizedError {
-    case unavailable, incomplete, noSpeech
+    case unavailable, incomplete, noSpeech, tooShort
 
     var errorDescription: String? {
         switch self {
         case .unavailable: return "This model or language is unavailable on this device."
         case .incomplete: return "The recognizer returned incomplete text or invalid timestamps."
         case .noSpeech: return "No speech was recognized."
+        case .tooShort: return "Audio is shorter than Parakeet’s 300 ms minimum."
         }
     }
 }
@@ -163,6 +164,10 @@ struct ParakeetEngine: LocalEngine {
 
     private func recognize(_ url: URL, progress: (@Sendable (Int) -> Void)?) async throws -> [SpeechPart] {
         try Task.checkCancellation()
+        let file = try AVAudioFile(forReading: url)
+        let duration = Double(file.length) / file.fileFormat.sampleRate
+        file.close()
+        guard duration >= ASRConstants.minimumAudioDurationSeconds else { throw ModelError.tooShort }
         let models = try AsrModels.loadLocal(from: folder, version: .v3, encoderPrecision: .int8V2)
         try Task.checkCancellation()
         let manager = AsrManager(models: models)
