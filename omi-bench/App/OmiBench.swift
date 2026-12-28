@@ -146,15 +146,35 @@ struct Library: View {
                 }
             }
         }
-        .sheet(isPresented: $pairingPrompt) {
-            NavigationStack {
-                Form { MacPairingControls(processing: processing) }
-                    .navigationTitle("Mac nearby")
-                    .toolbar {
-                        Button("Later") { pairingPrompt = false }
+        .overlay {
+            if pairingPrompt {
+                ZStack {
+                    Color.black.opacity(0.28)
+                        .ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        HStack {
+                            Label("Mac nearby", systemImage: "laptopcomputer")
+                                .font(.title3.weight(.semibold))
+                            Spacer()
+                            Button("Later") { pairingPrompt = false }
+                                .buttonStyle(.borderless)
+                        }
+                        MacPairingControls(processing: processing)
                     }
+                    .padding(20)
+                    .frame(maxWidth: 390)
+                    .background(Color.teal.opacity(0.18), in: .rect(cornerRadius: 22))
+                    .background(.regularMaterial, in: .rect(cornerRadius: 22))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22)
+                            .stroke(Color.teal.opacity(0.36), lineWidth: 1)
+                    }
+                    .shadow(radius: 24)
+                    .padding(20)
+                }
+                .transition(.opacity)
+                .zIndex(10)
             }
-            .presentationDetents([.medium, .large])
         }
         .onChange(of: processing.paired) { if processing.paired { pairingPrompt = false } }
         #if DEBUG
@@ -271,7 +291,9 @@ struct Library: View {
     private var libraryTabs: some View {
         VStack(spacing: 0) {
             tabContent
-            LibraryBar(tab: $location.tab, processing: processing, reselect: reselect)
+            if !location.paths[location.tab].contains(where: { if case .page = $0 { return true }; return false }) {
+                LibraryBar(tab: $location.tab, processing: processing, reselect: reselect)
+            }
         }
         .disabled(testing)
         .overlay {

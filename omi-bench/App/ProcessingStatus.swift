@@ -32,6 +32,7 @@ struct MacPairingControls: View {
             Spacer(minLength: 18)
             slotGroup(3..<6)
         }
+        .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pairing code, \(pairingCode.count) of 6 digits entered")
@@ -44,11 +45,11 @@ struct MacPairingControls: View {
                     Text(index < pairingCode.count
                          ? String(pairingCode[pairingCode.index(pairingCode.startIndex, offsetBy: index)])
                          : " ")
-                        .font(.title2.monospacedDigit().weight(.semibold))
-                        .frame(width: 28, height: 32)
+                        .font(.system(size: 36, weight: .semibold, design: .monospaced))
+                        .frame(width: 28, height: 44)
                     Rectangle()
                         .frame(width: 28, height: 2)
-                        .foregroundStyle(index < pairingCode.count ? .teal : .secondary.opacity(0.45))
+                        .foregroundStyle(index < pairingCode.count ? Color.primary : Color.secondary.opacity(0.45))
                 }
             }
         }
@@ -74,6 +75,7 @@ struct MacPairingControls: View {
                 .accessibilityLabel("Delete last digit")
             }
         }
+        .frame(maxWidth: .infinity)
         .disabled(processing.pairing)
     }
 
