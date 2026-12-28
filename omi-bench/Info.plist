@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleDisplayName</key><string>Omi Bench</string>
+<key>NSLocalNetworkUsageDescription</key><string>Send recordings to your paired Mac for local transcription over Wi-Fi.</string>
+<key>NSBonjourServices</key><array><string>_omibench._tcp</string></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your selected pendant and copy audio in the background when you enable automatic import.</string>
 <key>NSMicrophoneUsageDescription</key><string>Hold the iPhone microphone button to record a monologue or a comment on an open conversation or monologue.</string>
 <key>UIBackgroundModes</key><array><string>bluetooth-central</string><string>fetch</string><string>processing</string></array>

@@ -80,6 +80,24 @@ final class Bench: ObservableObject {
         work = "Stopping after the current operation…"
     }
 
+    func sendToMac(_ recording: Recording, store: RecordingStore, client: MacLinkClient,
+                   completed: @escaping (Bool) -> Void) {
+        guard job == nil else { return }
+        work = "Transcribing on Mac"
+        issue = nil
+        job = Task {
+            defer { work = nil; job = nil; revision += 1 }
+            do {
+                let run = try await client.transcribe(recording, audio: store.wav(recording))
+                try Task.checkCancellation()
+                try await Task.detached { try store.save(run) }.value
+                completed(true)
+            } catch {
+                if !Task.isCancelled { completed(false) }
+            }
+        }
+    }
+
     func start(_ recording: Recording, store: RecordingStore, remaining: [String]? = nil, voices: Int = 0) {
         guard job == nil else { return }
         let names = remaining.map(Set.init) ?? selected

@@ -53,6 +53,19 @@ final class Processing: ObservableObject {
     }
     private var refreshPending = false
     private var foreground = false
+    @Published private(set) var macStatus = "Waiting for work"
+    private var macCode = UserDefaults.standard.string(forKey: "MacLink.secret")
+    private var nextMacAttempt = Date.distantPast
+    var paired: Bool { macCode != nil }
+
+    func pairMac(_ code: String?) {
+        if bench.work == "Transcribing on Mac" { bench.cancel() }
+        macCode = code
+        UserDefaults.standard.set(code, forKey: "MacLink.secret")
+        nextMacAttempt = .distantPast
+        macStatus = "Waiting for work"
+        requestRefresh()
+    }
     private var backgroundTask: BGTask?
     private var backgroundWork: Task<Void, Never>?
     private var allowed: Bool { foreground || backgroundTask is BGProcessingTask }
@@ -745,6 +758,21 @@ final class Processing: ObservableObject {
         let resume = reviewFirst && item != nil && (needsSpeakers || group != nil)
         reviewFirst = false
         if let item, !resume {
+            if let code = macCode, Date() >= nextMacAttempt, let client = try? MacLinkClient(secret: code) {
+                macStatus = "Contacting Mac"
+                bench.sendToMac(item.clip, store: store, client: client) { [weak self] success in
+                    guard let self, self.macCode == code else { return }
+                    self.macStatus = success ? "Last job completed" : "Unavailable · using iPhone"
+                    if !success { self.nextMacAttempt = Date().addingTimeInterval(30) }
+                }
+                let cancelled = await waitForJob("Mac transcription")
+                if !cancelled && nextMacAttempt <= Date() {
+                    pendingIDs.insert(item.id)
+                    retries.remove(item.id)
+                    reviewFirst = true
+                }
+                return true
+            }
             let engine = ParakeetEngine()
             let generation = snapshot
             let status = await engine.status()

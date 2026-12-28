@@ -7,6 +7,8 @@ struct ProcessingStatus: View {
     @ObservedObject private var inbox: ClipInbox
     @AppStorage("autoSince") private var since = 0.0
     @AppStorage("backfillThrough") private var backfill = 0.0
+    @State private var pairingCode = ""
+    @State private var invalidCode = false
 
     private var refreshStatus: String {
         switch UIApplication.shared.backgroundRefreshStatus {
@@ -75,6 +77,27 @@ struct ProcessingStatus: View {
                 Text("iOS schedules import checks. Transcription and analysis can run while charging.")
                     .font(.footnote).foregroundStyle(.secondary)
                 SyncHistory(root: processing.store.root)
+            }
+            Section("Mac transcription") {
+                if processing.paired {
+                    LabeledContent("Mac", value: processing.macStatus)
+                    Button("Disconnect Mac", role: .destructive) { processing.pairMac(nil) }
+                } else {
+                    SecureField("Pairing code", text: $pairingCode)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Pair Mac") {
+                        let code = UUID(uuidString: pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
+                        invalidCode = code == nil
+                        if let code {
+                            processing.pairMac(code.uuidString)
+                            pairingCode = ""
+                        }
+                    }.disabled(pairingCode.isEmpty)
+                    if invalidCode { Text("Copy the pairing code from Omi Bench on your Mac.").foregroundStyle(.orange) }
+                }
+                Text("The iPhone uses your paired Mac over Wi-Fi when available and resumes local transcription if the Mac stops responding.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("On this iPhone") {
                 LabeledContent("Saved recordings", value: items.count.formatted())
