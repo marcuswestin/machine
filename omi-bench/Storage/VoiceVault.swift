@@ -77,6 +77,7 @@ actor VoiceVault {
     }
 
     func enroll(name: String, embedding: [Float], run: UUID, speaker: String) throws {
+        try Task.checkCancellation()
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !speaker.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw VaultError.invalidInput }
@@ -114,6 +115,7 @@ actor VoiceVault {
     }
 
     func confirm(_ id: UUID, run: UUID, speaker: String) throws {
+        try Task.checkCancellation()
         guard !speaker.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw VaultError.invalidInput
         }
