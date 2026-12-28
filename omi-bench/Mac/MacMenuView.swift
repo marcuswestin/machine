@@ -7,12 +7,13 @@ struct MacMenuView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showingFolder = false
     @State private var showCode = false
+    @State private var nearbyPhone = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !worker.paired {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Pair your iPhone", systemImage: "iphone.and.arrow.forward")
+                    Label(nearbyPhone ? "iPhone found · Pair now" : "Pair your iPhone", systemImage: "iphone.and.arrow.forward")
                         .font(.title2.bold())
                     Text("Connect both devices to the same Wi-Fi. On your iPhone, open Omi Bench, tap ••• → Processing status, then enter this code under Mac transcription.")
                         .fixedSize(horizontal: false, vertical: true)
@@ -47,16 +48,29 @@ struct MacMenuView: View {
                 Divider()
             }
             HStack {
+                Button("Open iCloud folder") {
+                    if let folder = worker.folder { NSWorkspace.shared.open(folder) }
+                }
+                .disabled(worker.folder == nil)
+                Button("Choose iCloud folder…") { showingFolder = true }
+            }
+            HStack {
                 if worker.modelStatus.hasSuffix("required") {
                     Button("Install model") { worker.installModel() }
                 }
-                Button("Choose iCloud folder…") { showingFolder = true }
                 Spacer()
                 if inMenu { Button("Quit Omi Bench") { NSApp.terminate(nil) } }
             }
         }
         .padding(inMenu ? 14 : 24)
         .frame(width: inMenu ? 340 : 440)
+        .task(id: worker.paired) {
+            guard !worker.paired, !inMenu else { return }
+            for await found in MacPairingDiscovery.nearby(phone: false) {
+                nearbyPhone = found
+            }
+            nearbyPhone = false
+        }
         .fileImporter(isPresented: $showingFolder, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { worker.chooseFolder(url) }
         }

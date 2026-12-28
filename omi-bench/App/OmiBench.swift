@@ -110,6 +110,8 @@ struct Library: View {
     @State private var freeBytes: Int64?
     @State private var startedTrial = false
     @State private var testing = false
+    @State private var pairingPrompt = false
+    @State private var promptedForMac = false
     @AppStorage("autoSince") private var autoSince = 0.0
     @AppStorage("backfillThrough") private var backfillThrough = 0.0
 
@@ -134,6 +136,27 @@ struct Library: View {
         .environmentObject(bench.progress)
         .environmentObject(processing)
         .environmentObject(processing.phoneRecorder)
+        .task(id: phase == .active && !isTrial && !processing.paired) {
+            guard phase == .active, !isTrial, !processing.paired else { return }
+            for await found in MacPairingDiscovery.nearby(phone: true) {
+                guard !Task.isCancelled, !processing.paired else { return }
+                if found && !promptedForMac {
+                    promptedForMac = true
+                    pairingPrompt = true
+                }
+            }
+        }
+        .sheet(isPresented: $pairingPrompt) {
+            NavigationStack {
+                Form { MacPairingControls(processing: processing) }
+                    .navigationTitle("Mac nearby")
+                    .toolbar {
+                        Button("Later") { pairingPrompt = false }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .onChange(of: processing.paired) { if processing.paired { pairingPrompt = false } }
         #if DEBUG
         .task {
             let args = CommandLine.arguments

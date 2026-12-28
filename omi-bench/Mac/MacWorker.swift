@@ -109,7 +109,7 @@ final class MacWorker: ObservableObject {
                 guard let self else { throw CancellationError() }
                 return try await self.receive(recording, audio: url)
             }
-            try server.start()
+            try server.start(paired: paired)
             link = server
         } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)" }
     }
@@ -117,6 +117,7 @@ final class MacWorker: ObservableObject {
     private func setPaired(_ value: Bool) {
         guard paired != value else { return }
         paired = value
+        link?.advertise(paired: value)
         UserDefaults.standard.set(value, forKey: "MacLink.paired")
     }
 

@@ -1,5 +1,35 @@
 import SwiftUI
 
+struct MacPairingControls: View {
+    @ObservedObject var processing: Processing
+    @State private var pairingCode = ""
+    @State private var invalidCode = false
+
+    var body: some View {
+        if processing.paired {
+            LabeledContent("Mac", value: processing.macStatus)
+            Button("Disconnect Mac", role: .destructive) { processing.pairMac(nil) }
+        } else {
+            Label("Pair your Mac", systemImage: "laptopcomputer")
+                .font(.headline).foregroundStyle(.teal)
+            Text("Open Omi Bench on your Mac and choose Show code or Copy code. Use the same Wi-Fi on both devices.")
+                .font(.subheadline)
+            SecureField("Pairing code", text: $pairingCode)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .disabled(processing.pairing)
+            Button("Pair Mac") {
+                let code = UUID(uuidString: pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
+                invalidCode = code == nil
+                if let code { processing.pairMac(code.uuidString) }
+            }.disabled(pairingCode.isEmpty || processing.pairing)
+            if processing.pairing { ProgressView("Checking connection…") }
+            if invalidCode { Text("Enter the full pairing code.").foregroundStyle(.orange) }
+            else if let issue = processing.pairingIssue { Text(issue).foregroundStyle(.orange) }
+        }
+    }
+}
+
 struct ProcessingStatus: View {
     @ObservedObject var processing: Processing
     @ObservedObject private var bridge: OmiBridge
@@ -7,8 +37,6 @@ struct ProcessingStatus: View {
     @ObservedObject private var inbox: ClipInbox
     @AppStorage("autoSince") private var since = 0.0
     @AppStorage("backfillThrough") private var backfill = 0.0
-    @State private var pairingCode = ""
-    @State private var invalidCode = false
 
     private var refreshStatus: String {
         switch UIApplication.shared.backgroundRefreshStatus {
@@ -36,27 +64,7 @@ struct ProcessingStatus: View {
         let queuedItems = items.filter { queued.contains($0.id) }
         List {
             Section("Mac transcription") {
-                if processing.paired {
-                    LabeledContent("Mac", value: processing.macStatus)
-                    Button("Disconnect Mac", role: .destructive) { processing.pairMac(nil) }
-                } else {
-                    Label("Pair your Mac", systemImage: "laptopcomputer")
-                        .font(.headline).foregroundStyle(.teal)
-                    Text("Open Omi Bench on your Mac and choose Show code or Copy code. Use the same Wi-Fi on both devices.")
-                        .font(.subheadline)
-                    SecureField("Pairing code", text: $pairingCode)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .disabled(processing.pairing)
-                    Button("Pair Mac") {
-                        let code = UUID(uuidString: pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
-                        invalidCode = code == nil
-                        if let code { processing.pairMac(code.uuidString) }
-                    }.disabled(pairingCode.isEmpty || processing.pairing)
-                    if processing.pairing { ProgressView("Checking connection…") }
-                    if invalidCode { Text("Enter the full pairing code.").foregroundStyle(.orange) }
-                    else if let issue = processing.pairingIssue { Text(issue).foregroundStyle(.orange) }
-                }
+                MacPairingControls(processing: processing)
             }
             Section("Pendant") {
                 Label(bridge.status, systemImage: bridge.connected ? "link" : "antenna.radiowaves.left.and.right")
@@ -152,7 +160,6 @@ struct ProcessingStatus: View {
             }
         }
         .monospacedDigit()
-        .onChange(of: processing.paired) { pairingCode = ""; invalidCode = false }
         .navigationTitle("Processing status")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -35,6 +35,8 @@ public enum MacLinkError: LocalizedError, Sendable, Equatable {
 
 enum MacLinkWire {
     static let service = "_omibench._tcp"
+    static let phone = "Omi Bench iPhone"
+    static let setup = "Omi Bench setup "
     static let maxAudio = 128 * 1024 * 1024
     // JSON base64 expands the audio by roughly one third, plus metadata and GCM overhead.
     static let maxMessage = maxAudio + maxAudio / 2 + 4 * 1024 * 1024
@@ -82,6 +84,36 @@ enum MacLinkWire {
         withUnsafeBytes(of: &size) { result.append(contentsOf: $0) }
         result.append(payload)
         return result
+    }
+}
+
+// Discovery carries no pairing code or audio. A setup advertisement is
+// visible only while the device is available for pairing.
+enum MacPairingDiscovery {
+    static func nearby(phone: Bool) -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            let queue = DispatchQueue(label: "com.omi.bench.pairing")
+            let browser = NWBrowser(for: .bonjour(type: MacLinkWire.service, domain: nil), using: .tcp)
+            let listener = phone ? try? NWListener(using: .tcp, on: .any) : nil
+            listener?.service = NWListener.Service(name: MacLinkWire.phone, type: MacLinkWire.service)
+            listener?.newConnectionHandler = { $0.cancel() }
+            listener?.start(queue: queue)
+            browser.browseResultsChangedHandler = { results, _ in
+                let available = results.contains { result in
+                    guard case let .service(name, _, _, _) = result.endpoint else { return false }
+                    return phone ? name.hasPrefix(MacLinkWire.setup) : name.hasPrefix(MacLinkWire.phone)
+                }
+                continuation.yield(available)
+            }
+            browser.stateUpdateHandler = { state in
+                if case .failed = state { continuation.finish() }
+            }
+            continuation.onTermination = { _ in
+                browser.cancel()
+                listener?.cancel()
+            }
+            browser.start(queue: queue)
+        }
     }
 }
 
@@ -143,16 +175,24 @@ public final class MacLinkServer: @unchecked Sendable {
         self.pairingChanged = pairingChanged
     }
 
-    public func start() throws {
+    public func start(paired: Bool = false) throws {
         guard listener == nil else { return }
         let listener = try NWListener(using: .tcp, on: .any)
-        listener.service = NWListener.Service(name: serviceName, type: MacLinkWire.service)
+        listener.service = service(paired: paired)
         listener.stateUpdateHandler = { [weak self] state in
             if case .failed = state { self?.stop() }
         }
         listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
         self.listener = listener
         listener.start(queue: queue)
+    }
+
+    private func service(paired: Bool) -> NWListener.Service {
+        NWListener.Service(name: paired ? serviceName : MacLinkWire.setup + serviceName, type: MacLinkWire.service)
+    }
+
+    func advertise(paired: Bool) {
+        queue.async { self.listener?.service = self.service(paired: paired) }
     }
 
     public func stop() {
@@ -287,7 +327,9 @@ public final class MacLinkClient: @unchecked Sendable {
                 let once = MacLinkOnce()
                 browser.browseResultsChangedHandler = { results, _ in
                     if let endpoint = results.first(where: {
-                        if case let .service(name, _, _, _) = $0.endpoint { return name == self.serviceName }
+                        if case let .service(name, _, _, _) = $0.endpoint {
+                            return name == self.serviceName || name == MacLinkWire.setup + self.serviceName
+                        }
                         return false
                     })?.endpoint {
                         self.onDiscoveryStatus?(.found)
