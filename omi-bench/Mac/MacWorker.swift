@@ -33,7 +33,7 @@ final class MacWorker: ObservableObject {
     @Published private(set) var pending = 0
     @Published private(set) var modelStatus = "Checking model…"
     private let pairingSecret: String
-    let pairingCode = String(format: "%06d", Int.random(in: 0...999999))
+    @Published private(set) var pairingCode = ""
     @Published private(set) var paired = UserDefaults.standard.bool(forKey: "MacLink.paired")
     @Published private(set) var activities: [Activity]
     @Published var folder: URL?
@@ -57,7 +57,16 @@ final class MacWorker: ObservableObject {
         pairingSecret = secret
         folder = defaults.string(forKey: "MacLink.folder").map { URL(fileURLWithPath: $0) } ?? MacDriveFolder.defaultFolder
         activities = (try? JSONDecoder().decode([Activity].self, from: defaults.data(forKey: Self.activityKey) ?? Data())) ?? []
+        if !paired { newCode() }
         record("Mac app started")
+    }
+
+    private func newCode() {
+        let previous = UserDefaults.standard.string(forKey: "MacLink.previousCode")
+        repeat {
+            pairingCode = String(format: "%06d", Int.random(in: 0...999999))
+        } while pairingCode == previous
+        UserDefaults.standard.set(pairingCode, forKey: "MacLink.previousCode")
     }
 
     func start() {
@@ -141,7 +150,12 @@ final class MacWorker: ObservableObject {
     private func setPaired(_ value: Bool) {
         guard paired != value else { return }
         paired = value
-        link?.advertise(paired: value)
+        if value {
+            pairingCode = ""
+        } else {
+            newCode()
+        }
+        link?.advertise(paired: value, newCode: pairingCode)
         UserDefaults.standard.set(value, forKey: "MacLink.paired")
         record(value ? "iPhone pairing confirmed" : "iPhone pairing removed")
     }
@@ -168,14 +182,26 @@ final class MacWorker: ObservableObject {
         busy = true
         state = "Transcribing from iCloud"
         defer { busy = false; state = "Watching" }
+        let run: Transcript
         do {
-            let run = try await transcribe(recording: job.clip, audio: job.folder.appendingPathComponent("audio.wav"))
+            run = try await transcribe(recording: job.clip, audio: job.folder.appendingPathComponent("audio.wav"))
+        } catch {
+            let reason = (error as? ModelError)?.localizedDescription ?? (error as NSError).domain + " " + String((error as NSError).code)
+            detail = reason
+            record("Recognition failed · \(reason)")
+            return
+        }
+        do {
             let store = self.store
             try await Task.detached { try store.publishRemote(run, for: job.clip, in: job.folder) }.value
             processed += 1
             detail = "Published to iCloud"
-            record("iCloud transcription published")
-        } catch { detail = "iCloud: \(error.localizedDescription)"; record("iCloud transcription failed") }
+            record(run.failure == nil ? "iCloud transcription published" : "No speech recognized · saved to iCloud")
+        } catch {
+            detail = "iCloud: \(error.localizedDescription)"
+            let error = error as NSError
+            record("iCloud write failed · \(error.domain) \(error.code)")
+        }
     }
 
     private func receive(_ clip: Recording, audio: URL) async throws -> Transcript {

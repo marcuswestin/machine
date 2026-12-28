@@ -178,7 +178,7 @@ private final class MacLinkConnection: @unchecked Sendable {
 
 public final class MacLinkServer: @unchecked Sendable {
     private let secret: String
-    private let setupCode: String?
+    private var setupCode: String?
     private let setupKey = Curve25519.KeyAgreement.PrivateKey()
     private var lastEnrollment = Date.distantPast
     private var paired = false
@@ -219,9 +219,10 @@ public final class MacLinkServer: @unchecked Sendable {
         return NWListener.Service(name: paired ? serviceName : MacLinkWire.setup + setup, type: MacLinkWire.service)
     }
 
-    func advertise(paired: Bool) {
+    func advertise(paired: Bool, newCode: String) {
         queue.async {
             self.paired = paired
+            self.setupCode = paired ? nil : newCode
             self.listener?.service = self.service(paired: paired)
         }
     }
@@ -285,13 +286,12 @@ public final class MacLinkServer: @unchecked Sendable {
     }
 
     private func enroll(_ request: MacLinkWire.Enrollment, on connection: NWConnection) async throws {
-        guard let setupCode else { throw MacLinkError.unavailable }
-        let allowed = queue.sync {
-            guard !paired, Date().timeIntervalSince(lastEnrollment) >= 1 else { return false }
+        let code: String? = queue.sync {
+            guard !paired, Date().timeIntervalSince(lastEnrollment) >= 1 else { return nil }
             lastEnrollment = Date()
-            return true
+            return setupCode
         }
-        guard allowed else { throw MacLinkError.unavailable }
+        guard let setupCode = code else { throw MacLinkError.unavailable }
         let ephemeral = try MacLinkWire.enrollmentKey(setupKey, remote: request.publicKey, code: setupCode)
         let challenge = try MacLinkWire.open(request.challenge, as: UUID.self, key: ephemeral)
         let credentials = MacLinkWire.Credentials(challenge: challenge, secret: secret)

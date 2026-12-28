@@ -14,7 +14,7 @@ struct MacMenuView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(nearbyPhone ? "iPhone found · Pair now" : "Pair your iPhone", systemImage: "iphone.and.arrow.forward")
                         .font(.title2.bold())
-                    Text("Connect both devices to the same Wi-Fi. On your iPhone, open Omi Bench, tap ••• → Processing status, then enter this code under Mac transcription.")
+                    Text("Tap the Mac icon in Omi Bench on your iPhone and enter this code.")
                         .fixedSize(horizontal: false, vertical: true)
                     pairingCode
                 }
@@ -35,15 +35,14 @@ struct MacMenuView: View {
             }
             if !worker.detail.isEmpty { Text(worker.detail).foregroundStyle(.secondary) }
             Divider()
-            LabeledContent("Transcription model", value: worker.modelStatus)
-            LabeledContent("Waiting in iCloud", value: worker.pending.formatted())
-            LabeledContent("Processed this session", value: worker.processed.formatted())
-            LabeledContent("iCloud folder", value: worker.folder?.lastPathComponent ?? "Choose a folder")
+            statusRow("Transcription model", worker.modelStatus)
+            statusRow("Waiting in iCloud", worker.pending.formatted())
+            statusRow("Processed this session", worker.processed.formatted())
+            statusRow("iCloud folder", worker.folder?.lastPathComponent ?? "Choose a folder")
             Divider()
             if worker.paired {
                 Label("iPhone paired", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                pairingCode
                 Divider()
             }
             HStack {
@@ -72,6 +71,14 @@ struct MacMenuView: View {
         }
         .fileImporter(isPresented: $showingFolder, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { worker.chooseFolder(url) }
+        }
+    }
+
+    private func statusRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit()
         }
     }
 
