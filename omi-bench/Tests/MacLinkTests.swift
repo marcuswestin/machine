@@ -1,0 +1,58 @@
+import Foundation
+import Testing
+@testable import BenchCore
+
+struct MacLinkTests {
+    @Test func rejectsShortPairingSecrets() {
+        #expect(throws: MacLinkError.invalidSecret) {
+            _ = try MacLinkClient(secret: "too-short")
+        }
+    }
+
+    @Test func encryptsAndAuthenticatesPayloads() throws {
+        let key = try MacLinkWire.key("0123456789abcdef")
+        let recording = Recording(id: UUID(), created: Date(), source: "test", duration: 1)
+        let transcript = Transcript(recording: recording, engine: "test", version: "1", elapsed: 0.1,
+                                    segments: [Segment(start: 0, end: 1, speaker: nil, text: "hello")])
+        let encoded = try MacLinkWire.seal(transcript, key: key)
+        let decoded = try MacLinkWire.open(encoded, as: Transcript.self, key: key)
+        #expect(decoded == transcript)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func loopbackServerClientTransfer() async throws {
+        let secret = "0123456789abcdef-loopback"
+        let recording = Recording(id: UUID(), created: Date(), source: "test", duration: 1)
+        let audio = FileManager.default.temporaryDirectory.appendingPathComponent("mac-link-test-\(UUID()).wav")
+        let bytes = Data(repeating: 7, count: 4096)
+        try bytes.write(to: audio)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        let server = try MacLinkServer(secret: secret) { url, clip in
+            #expect(clip == recording)
+            let received = try Data(contentsOf: url)
+            #expect(received == bytes)
+            return Transcript(recording: clip, engine: "loopback", version: "1", elapsed: 0.01,
+                              segments: [Segment(start: 0, end: 1, speaker: nil, text: "ok")])
+        }
+        try server.start()
+        defer { server.stop() }
+        let client = try MacLinkClient(secret: secret)
+        let result = try await client.transcribe(recording, audio: audio)
+        #expect(result.engine == "loopback")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func discoveryTimeoutIsBounded() async throws {
+        let client = try MacLinkClient(secret: "0123456789abcdef-no-server")
+        let recording = Recording(id: UUID(), created: Date(), source: "test", duration: 1)
+        let audio = FileManager.default.temporaryDirectory.appendingPathComponent("mac-link-timeout-\(UUID()).wav")
+        try Data([1]).write(to: audio)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        do {
+            _ = try await client.transcribe(recording, audio: audio)
+            Issue.record("expected discovery to fail")
+        } catch let error as MacLinkError {
+            #expect(error == .unavailable || error == .timedOut)
+        }
+    }
+}
