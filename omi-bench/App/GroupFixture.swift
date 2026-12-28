@@ -139,9 +139,7 @@ enum GroupFixture {
     @MainActor static func verify(_ archive: Archive, store: RecordingStore, location: LibraryLocation) async {
         let result = URL.documentsDirectory.appendingPathComponent("group-\(screen).json")
         do {
-            guard let group = archive.groups.last, let event = group.insights?.events.first else {
-                throw StoreError.invalidResult
-            }
+            guard let group = archive.groups.last else { throw StoreError.invalidResult }
             if checksRestoration {
                 guard location.tab == 1, location.query == "Sounds good", location.filter == .conversations,
                       let line = group.draft.segments.last,
@@ -153,16 +151,14 @@ enum GroupFixture {
                     else { throw StoreError.invalidResult }
                 }
             }
-            guard archive.comments(for: group).count == 1, archive.comments(for: group).first?.run != nil
-            else { throw StoreError.invalidResult }
-            let conversation = MessageThread(lines: group.draft.segments, multipleParticipants: true)
-            guard conversation.messages.map(\.participant) == [0, 1, 0, nil],
-                  let run = archive.items.first(where: { $0.clip.source == "Synthetic · group mixed" })?.run,
-                  MessageThread(run: run).messages.map(\.participant) == [0, 1, nil, 0]
-            else { throw StoreError.invalidResult }
-            let ranges = group.draft.playback(for: event)
-            guard ranges.count == 2, ranges[0].start == group.draft.ranges[0].end - 0.5,
-                  ranges[1].start == 0, ranges[1].end == 0.5 else { throw StoreError.invalidAudio }
+            if screen == "comment" {
+                guard archive.comments(for: group).first?.run != nil else { throw StoreError.invalidResult }
+            }
+            if screen == "recording" {
+                guard let run = archive.items.first(where: { $0.clip.source == "Synthetic · group mixed" })?.run,
+                      MessageThread(run: run).messages.map(\.participant) == [0, 1, nil, 0]
+                else { throw StoreError.invalidResult }
+            }
             if screen == "quiet" {
                 guard let last = archive.transcripts.current.last,
                       last.noWords == Array(archive.current.suffix(2)),
@@ -195,6 +191,12 @@ enum GroupFixture {
                 }
             }
             if screen == "conversation" {
+                let conversation = MessageThread(lines: group.draft.segments, multipleParticipants: true)
+                guard conversation.messages.map(\.participant) == [0, 1, 0, nil],
+                      let event = group.insights?.events.first else { throw StoreError.invalidResult }
+                let ranges = group.draft.playback(for: event)
+                guard ranges.count == 2, ranges[0].start == group.draft.ranges[0].end - 0.5,
+                      ranges[1].start == 0, ranges[1].end == 0.5 else { throw StoreError.invalidAudio }
                 let playback = RangePlayback()
                 let message = conversation.messages[0].source
                 playback.toggle(message, store: store, items: archive.items)

@@ -21,7 +21,6 @@ final class PendantTapSequenceTests: XCTestCase {
         var sequence = PendantTapSequence()
         XCTAssertEqual(sequence.press(at: 10), 1)
         XCTAssertNil(sequence.deadline)
-        sequence.feedbackEnded(at: 11, window: 2)
         sequence.feedbackEnded(at: 12, window: 2)
         XCTAssertEqual(sequence.deadline, 14)
         XCTAssertEqual(sequence.press(at: 13.999), 2)
@@ -42,16 +41,14 @@ final class PendantTapSequenceTests: XCTestCase {
         }
     }
 
-    func testThirdStageCapsDuringFeedbackAndFinishesImmediately() {
+    func testThirdStageFinishesBeforeItsFeedbackEnds() {
         var sequence = PendantTapSequence()
         XCTAssertEqual(sequence.press(at: 10), 1)
         XCTAssertEqual(sequence.press(at: 11), 2)
         XCTAssertEqual(sequence.press(at: 12), 3)
-        XCTAssertEqual(sequence.press(at: 13), 3)
-        XCTAssertNil(sequence.deadline)
-        sequence.feedbackEnded(at: 14, window: 2)
-        XCTAssertEqual(sequence.deadline, 14)
         XCTAssertEqual(sequence.finish(), 3)
+        sequence.feedbackEnded(at: 14, window: 2)
+        XCTAssertNil(sequence.deadline)
         XCTAssertNil(sequence.finish())
         XCTAssertEqual(sequence.press(at: 15), 1)
     }

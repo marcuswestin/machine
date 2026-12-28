@@ -46,10 +46,11 @@ for screen in history search recordings recordings-scroll conversation monologue
     if [[ -s "$report" ]]; then break; fi
     sleep 1
   done
-  if [[ $screen == quiet ]]; then
+  if [[ $screen == history ]]; then
+    jq -e '(.groups | length) == 2 and (.current | length) == 3 and (.revisions | length) == 2 and (.comments | length) == 1' "$report"
+  elif [[ $screen == quiet ]]; then
     jq -e '(.current | length) == 5' "$report"
   else
-    jq -e '(.groups | length) == 2 and (.current | length) == 3 and (.revisions | length) == 2 and (.comments | length) == 1' "$report"
     cmp "$docs/group-history.json" "$report"
   fi
   sleep 1

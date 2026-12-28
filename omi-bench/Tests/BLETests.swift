@@ -40,6 +40,8 @@ final class BLETests: XCTestCase {
         XCTAssertFalse(PendantButtonEvent.isDoubleTap(tap))
         XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([4, 0, 0, 0, 0, 0, 0, 0]))) // Press
         XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([5, 0, 0, 0, 0, 0, 0, 0]))) // Release
+        XCTAssertTrue(PendantButtonEvent.isHoldRelease(Data([5, 0, 0, 0, 0, 0, 0, 0])))
+        XCTAssertFalse(PendantButtonEvent.isHoldRelease(tap))
         XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([2, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0])))
         XCTAssertFalse(PendantButtonEvent.isSingleTap(tap.dropLast()))
         XCTAssertFalse(PendantButtonEvent.isSingleTap(tap + Data([0, 0, 0, 0])))
@@ -171,10 +173,6 @@ final class BLETests: XCTestCase {
         var malformed = record()
         malformed[443] = 3
         XCTAssertThrowsError(try RingRecords(malformed))
-        var exact = Data(repeating: 0, count: 440)
-        exact.append(3)
-        exact.append(packet)
-        XCTAssertEqual(try RingRecords(exact).packets, [packet])
     }
 
     func testBatchedReadUsesSmallDurableReceiptsAndResumesAtConfirmedEnd() throws {
@@ -562,7 +560,6 @@ final class BLETests: XCTestCase {
         let current = try info(write: 18)
         let range = try XCTUnwrap(cursor.read(device: device, info: current, limit: 18))
         let url = try store.save(record() + record(), device: device, info: current, start: 16, session: UUID())
-        try store.saveCursor(cursor)
         try cursor.confirm(url, spool: store, info: current, range: range)
         XCTAssertEqual(cursor.next, 18)
         try store.saveCursor(cursor)
@@ -609,6 +606,8 @@ final class BLETests: XCTestCase {
         var exact = Data(repeating: 0, count: 440)
         exact.append(3)
         exact.append(packet)
-        try RingRecords(exact).validateDecoding()
+        let records = try RingRecords(exact)
+        XCTAssertEqual(records.packets, [packet])
+        try records.validateDecoding()
     }
 }

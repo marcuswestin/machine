@@ -80,53 +80,18 @@ struct Conversation: Identifiable, Sendable {
                     analysisRunID: analysisRunID, comment: CommentLink.read(clip, store: store))
     }
 
-    struct Hit: Identifiable {
-        let conversation: Conversation
+    struct Hit {
         let run: Transcript
         let match: TranscriptQuery.Match
         var index: Int { match.indices.lowerBound }
-        var part: Segment { run.segments[index] }
-        var id: String { "\(run.id)-\(index)" }
-    }
-
-    func matches(_ text: String) -> [Hit] {
-        matches(TranscriptQuery(text))
     }
 
     func matches(_ query: TranscriptQuery) -> [Hit] {
         runs.flatMap { run -> [Hit] in
             guard !Task.isCancelled else { return [] }
             return query.matches(in: run.segments.map(\.text)).map {
-                Hit(conversation: self, run: run, match: $0)
+                Hit(run: run, match: $0)
             }
         }
-    }
-
-    struct Entry: Identifiable {
-        let source: Conversation
-        let title: String
-        let offset: Double
-        var date: Date { source.date.addingTimeInterval(offset) }
-        var id: String { "\(source.id)-\(offset)-\(title)" }
-    }
-
-    static func history(_ items: [Self]) -> [[Entry]] {
-        let entries = items.flatMap { item -> [Entry] in
-            if let events = item.insights?.events, !events.isEmpty {
-                return events.map { Entry(source: item, title: $0.title, offset: $0.start) }
-            }
-            return [Entry(source: item, title: item.preview, offset: 0)]
-        }.sorted { $0.date < $1.date }
-        var groups = [[Entry]]()
-        for entry in entries {
-            if let last = groups.last?.last, last.source.id != entry.source.id,
-               Calendar.current.isDate(entry.date, inSameDayAs: last.date),
-               abs(entry.date.timeIntervalSince(last.source.date) - last.source.clip.duration) < 120,
-               !Set(last.source.insights?.topics.map { $0.lowercased() } ?? [])
-                .isDisjoint(with: entry.source.insights?.topics.map { $0.lowercased() } ?? []) {
-                groups[groups.count - 1].append(entry)
-            } else { groups.append([entry]) }
-        }
-        return groups.reversed()
     }
 }

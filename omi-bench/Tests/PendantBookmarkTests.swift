@@ -14,43 +14,6 @@ final class PendantBookmarkTests: XCTestCase {
                             position: position, continuity: continuity)
     }
 
-    func testTapAndHoldCreateDistinctBookmarksWithoutAffectingDoubleTap() throws {
-        let tap = try XCTUnwrap(PendantBookmark(notification: Data([1, 0, 0, 0, 0, 0, 0, 0]),
-                                                device: device, ring: 7, received: date))
-        let hold = try XCTUnwrap(PendantBookmark(notification: Data([5, 0, 0, 0, 0, 0, 0, 0]),
-                                                 device: device, ring: 7, received: date))
-        XCTAssertEqual(tap.gesture, .tap)
-        XCTAssertEqual(hold.gesture, .hold)
-        XCTAssertEqual(hold.gesture.rawValue, "press-hold")
-        XCTAssertEqual(tap.date, date.addingTimeInterval(-0.6))
-        XCTAssertEqual(hold.date, date)
-        for code: UInt8 in [0, 2, 3, 4] {
-            XCTAssertNil(PendantBookmark(notification: Data([code, 0, 0, 0, 0, 0, 0, 0]),
-                                         device: device, ring: 7, received: date))
-        }
-        XCTAssertNil(PendantBookmark(notification: Data([2, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0]),
-                                     device: device, ring: 7, received: date))
-    }
-
-    func testTrailingReleaseDoesNotTurnAQuickTapIntoTwoBookmarks() {
-        let tap = Data([1, 0, 0, 0, 0, 0, 0, 0])
-        let double = Data([2, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0])
-        let release = Data([5, 0, 0, 0, 0, 0, 0, 0])
-        var filter = PendantGestureFilter()
-        XCTAssertTrue(filter.accepts(release, at: 1))
-        XCTAssertTrue(filter.accepts(tap, at: 2))
-        XCTAssertFalse(filter.accepts(release, at: 2.36))
-        XCTAssertTrue(filter.accepts(release, at: 3))
-        XCTAssertTrue(filter.accepts(double, at: 4))
-        XCTAssertFalse(filter.accepts(release, at: 4.04))
-        XCTAssertTrue(filter.accepts(tap, at: 5))
-        XCTAssertTrue(filter.accepts(release, at: 6))
-        XCTAssertTrue(filter.accepts(tap, at: 7))
-        XCTAssertFalse(filter.accepts(release, at: 8.636, delayedTap: true))
-        XCTAssertTrue(filter.accepts(release, at: 9.5))
-        XCTAssertTrue(filter.accepts(release, at: 10, delayedTap: true))
-    }
-
     func testPendingUntilMatchingCaptureArrives() throws {
         let bookmark = PendantBookmark(device: device, ring: 7, date: date)
         let early = span(-50)
@@ -106,8 +69,9 @@ final class PendantBookmarkTests: XCTestCase {
         addTeardownBlock { try FileManager.default.removeItem(at: root) }
         let store = try RecordingStore(root: root.appendingPathComponent("Library"))
         XCTAssertTrue(try store.loadBookmarks().isEmpty)
-        let bookmark = PendantBookmark(device: device, ring: nil, date: date)
+        let bookmark = PendantBookmark(device: device, ring: nil, date: date, gesture: .stage2)
         let second = PendantBookmark(device: device, ring: 7, date: date, gesture: .hold)
+        XCTAssertEqual(second.gesture.rawValue, "press-hold")
         try store.saveBookmarks([bookmark, second])
         let reopened = try RecordingStore(root: store.root)
         let restored = try reopened.loadBookmarks()

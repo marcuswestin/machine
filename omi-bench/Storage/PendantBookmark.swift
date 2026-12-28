@@ -1,26 +1,8 @@
 import Foundation
 
-// Older Omi firmware reports a trailing release after a classified tap.
-// Recognize it only on the same connection and consume it once.
-struct PendantGestureFilter {
-    private var lastTap: TimeInterval?
-
-    mutating func accepts(_ packet: Data, at uptime: TimeInterval, delayedTap: Bool = false) -> Bool {
-        if PendantButtonEvent.isSingleTap(packet) || PendantButtonEvent.isDoubleTap(packet) {
-            lastTap = uptime
-        } else if PendantButtonEvent.isHoldRelease(packet), let tap = lastTap {
-            lastTap = nil
-            // CV1 3.0.26 sends a release on the next button poll. Under load,
-            // iOS may deliver it after the first confirmation was due but
-            // before that confirmation could run on the main queue.
-            if (0...0.45).contains(uptime - tap) || delayedTap { return false }
-        }
-        return true
-    }
-}
-
 struct PendantBookmark: Identifiable, Codable, Equatable, Sendable {
     enum Gesture: String, Codable, Sendable {
+        // Older libraries contain these labels. New sequences save a stage.
         case tap
         case hold = "press-hold"
         case stage1 = "Stage 1"
@@ -48,16 +30,6 @@ struct PendantBookmark: Identifiable, Codable, Equatable, Sendable {
         self.ring = ring
         self.date = date
         self.gesture = gesture
-    }
-
-    init?(notification: Data, device: UUID, ring: UInt64?, received: Date, tapDelay: TimeInterval = 0.6) {
-        if PendantButtonEvent.isSingleTap(notification) {
-            self.init(device: device, ring: ring, date: received.addingTimeInterval(-tapDelay))
-        } else if PendantButtonEvent.isHoldRelease(notification) {
-            self.init(device: device, ring: ring, date: received, gesture: .hold)
-        } else {
-            return nil
-        }
     }
 
     func atStage(_ number: Int) -> Self {

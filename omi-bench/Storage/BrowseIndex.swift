@@ -90,7 +90,6 @@ struct BrowseIndex {
     private let dates: [UUID: Date]
     private let recordings: [UUID: Conversation]
     private let spans: [UUID: [TimelineSpan]]
-    private let grouped: Set<UUID>
     private let parentByComment: [UUID: SavedGroup]
     private let commentsByGroup: [UUID: [Conversation]]
 
@@ -100,7 +99,6 @@ struct BrowseIndex {
         dates = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.date) })
         recordings = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         self.spans = Dictionary(grouping: spans, by: \.source.recordingID)
-        grouped = Set(groups.flatMap { $0.draft.ranges.map(\.recordingID) })
         var parents = [UUID: SavedGroup]()
         var comments = [UUID: [Conversation]]()
         for item in items where item.isComment {
@@ -276,6 +274,7 @@ struct BrowseIndex {
     func search(_ text: String, topic: String?) -> [Entry] {
         guard !Task.isCancelled else { return [] }
         let query = TranscriptQuery(text)
+        guard !query.isEmpty else { return [] }
         var results: [(row: Entry, score: Int)] = []
         var excerpts: Set<[Excerpt]> = []
 
@@ -317,10 +316,6 @@ struct BrowseIndex {
         for group in selected {
             guard !Task.isCancelled else { return [] }
             let (row, thread) = groupEntry(group)
-            if query.isEmpty {
-                results.append((row, 0))
-                continue
-            }
             addAnalysis(row, group.insights)
             let messages = thread.messages
             for match in query.matches(in: messages.map(\.text)) {
@@ -336,13 +331,6 @@ struct BrowseIndex {
             let ranges = selectedRanges[item.id] ?? []
             guard inTopic || !ranges.isEmpty else { continue }
             let row = recordingEntry(item)
-            if query.isEmpty {
-                if (!grouped.contains(item.id) && parent == nil) ||
-                    (topic != nil && includes(item.insights) && ranges.isEmpty) {
-                    results.append((row, 0))
-                }
-                continue
-            }
             if includes(item.insights) { addAnalysis(row, item.insights) }
             var threads = [UUID: MessageThread]()
             for hit in item.matches(query) {

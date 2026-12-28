@@ -54,7 +54,7 @@ final class BrowseIndexTests: XCTestCase {
         XCTAssertEqual(index.history(.conversations).map(\.title), ["Dialogue"])
         XCTAssertEqual(index.history(.monologues).map(\.title), ["Group without moments"])
         XCTAssertEqual(index.history(.legacy).count, 3)
-        XCTAssertEqual(index.search("", topic: nil).count, 3)
+        XCTAssertTrue(index.search("  ", topic: nil).isEmpty)
         XCTAssertEqual(index.search("moments", topic: nil).map(\.id), ["group.\(solo.id).line.0"])
     }
 
@@ -98,20 +98,18 @@ final class BrowseIndexTests: XCTestCase {
                          position: nil, continuity: .pause)
         ]
         let index = BrowseIndex(items: [first, next], groups: [chat], spans: spans)
-        for rows in [index.history(.all), index.search("", topic: nil)] {
-            let row = try XCTUnwrap(rows.first)
-            XCTAssertEqual(row.date, origin.addingTimeInterval(183))
-            XCTAssertFalse(row.usesSavedDate)
-            XCTAssertEqual(row.messages.map(\.text), ["And a spare battery", "Bring the camera"])
-            XCTAssertEqual(row.messages.map { row.messageTimes[$0.source]?.date },
-                           [origin.addingTimeInterval(182), origin.addingTimeInterval(122)])
-            XCTAssertEqual(row.moments.map(\.momentIndex), [1, 0])
-            XCTAssertEqual(row.moments.map(\.title), ["Battery", "Camera"])
-            XCTAssertEqual(row.ranges, chat.draft.ranges)
-            let preview = row.preview(includeMoments: true)
-            XCTAssertEqual(preview.items.map(\.date), [183, 182, 122, 122].map(origin.addingTimeInterval))
-            XCTAssertEqual(row.preview(includeMoments: false).items.count, 2)
-        }
+        let row = try XCTUnwrap(index.history(.all).first)
+        XCTAssertEqual(row.date, origin.addingTimeInterval(183))
+        XCTAssertFalse(row.usesSavedDate)
+        XCTAssertEqual(row.messages.map(\.text), ["And a spare battery", "Bring the camera"])
+        XCTAssertEqual(row.messages.map { row.messageTimes[$0.source]?.date },
+                       [origin.addingTimeInterval(182), origin.addingTimeInterval(122)])
+        XCTAssertEqual(row.moments.map(\.momentIndex), [1, 0])
+        XCTAssertEqual(row.moments.map(\.title), ["Battery", "Camera"])
+        XCTAssertEqual(row.ranges, chat.draft.ranges)
+        let preview = row.preview(includeMoments: true)
+        XCTAssertEqual(preview.items.map(\.date), [183, 182, 122, 122].map(origin.addingTimeInterval))
+        XCTAssertEqual(row.preview(includeMoments: false).items.count, 2)
         let match = try XCTUnwrap(index.search("battery camera", topic: nil).first)
         XCTAssertEqual(match.id, "group.\(chat.id).line.0")
         XCTAssertEqual(match.ranges, chat.draft.segments.map(\.source))
@@ -179,7 +177,6 @@ final class BrowseIndexTests: XCTestCase {
         XCTAssertEqual(index.recordingPreview(for: error).text, error.preview)
         let expected = ["Opening", error.preview, waiting.preview]
         XCTAssertEqual(index.history(.legacy).map(\.title), expected)
-        XCTAssertEqual(index.search("", topic: nil).map(\.title), expected)
     }
 
     func testLegacyUsesLaterSpanAndKeepsSpeakerPositions() throws {
@@ -239,7 +236,6 @@ final class BrowseIndexTests: XCTestCase {
         XCTAssertEqual(history.first?.messages.map(\.text), ["Original"])
         XCTAssertEqual(history.first?.ranges, chat.draft.ranges)
         XCTAssertEqual(index.history(.legacy).count, 2)
-        XCTAssertEqual(index.search("", topic: nil).map(\.date), [history.first?.date])
         let result = try XCTUnwrap(index.search("umbrella", topic: "Walk").first)
         guard case .group(let id) = result.destination else { return XCTFail("Expected linked group") }
         XCTAssertEqual(id, chat.id)

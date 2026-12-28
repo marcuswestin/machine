@@ -131,3 +131,7 @@
 - 2026-12-28 15:59 EST · UI review · Checked navigation, playback and phone input. Verified that moment links preserve source indices when displayed in time order.
 - 2026-12-28 15:59 EST · Review integration · Reconciled the first app review on main and recorded the snapshot, findings and verification limits in the branch checkpoint.
 - 2026-12-28 16:03 EST · Toolbar · Moved stage feedback to a dedicated 1·2·3 or ms button. Verified the mode change and relaunch in dark mode, then confirmed signed iPhone imports resumed.
+- 2026-12-28 17:01 EST · Speech test review · Checked speaker, timing, boundary and queue coverage. Kept distinct late-audio cases for confirmed mute and inactivity.
+- 2026-12-28 17:01 EST · Custody test review · Checked import, recovery, release, restore and voice tests against the active app. Retained checks for independent failure modes.
+- 2026-12-28 17:01 EST · Library test review · Checked navigation, scrolling, playback, messages and search. Retained route recovery and speaker attribution checks.
+- 2026-12-28 17:01 EST · Integration · Removed retired bookmark and topic grouping paths, pruned empty-search and duplicate checks, and scoped simulator assertions to relevant screens. Passed 191 host tests, 11 BLE fixtures and 18 dark-mode launches. Signed relaunch resumed imports.

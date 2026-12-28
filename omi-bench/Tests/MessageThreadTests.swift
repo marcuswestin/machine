@@ -14,6 +14,7 @@ final class MessageThreadTests: XCTestCase {
             Segment(start: 6, end: 7, speaker: "B", text: "Bye")
         ]
         let run = Transcript(recording: clip, engine: "Test", version: "1", elapsed: 1, segments: parts)
+        XCTAssertEqual(run.aliases, ["B": "Fox", "A": "Otter", "C": "Panda"])
         let thread = MessageThread(run: run, names: ["A": "Sam", "B": "Sam"])
         XCTAssertTrue(thread.isMultiSpeaker)
         XCTAssertEqual(thread.messages.map(\.participant), [nil, 0, 0, 1, 2, 0])

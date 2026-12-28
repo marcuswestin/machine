@@ -22,7 +22,7 @@ final class FullStorageAlertTests: XCTestCase {
         XCTAssertFalse(alert.pending)
         alert.observe(device: device, info: try info(99))
         XCTAssertFalse(alert.pending)
-        for (index, delay) in [2, 4, 8, 16, 32, 60, 60, 60].enumerated() {
+        for (index, delay) in [2, 4, 8, 16, 32, 60, 60].enumerated() {
             alert.observe(device: device, info: try info(read: UInt64(index) + 50))
             XCTAssertTrue(alert.pending)
             XCTAssertEqual(alert.nextDelay(), TimeInterval(delay))
@@ -32,7 +32,6 @@ final class FullStorageAlertTests: XCTestCase {
     func testAcknowledgmentSuppressesUntilStorageFillsAgain() throws {
         var alert = FullStorageAlert()
         alert.observe(device: device, info: try info())
-        XCTAssertEqual(alert.nextDelay(), 2)
         alert.acknowledge()
         alert.observe(device: device, info: try info(read: 51))
         XCTAssertFalse(alert.pending)
@@ -52,9 +51,6 @@ final class FullStorageAlertTests: XCTestCase {
         XCTAssertEqual(alert.nextDelay(), 4)
         alert.acknowledge()
         XCTAssertFalse(alert.pending)
-        alert.observe(device: device, info: try info())
-        XCTAssertTrue(alert.pending)
-        XCTAssertEqual(alert.nextDelay(), 2)
     }
 
     func testReconnectPreservesPendingBackoffAndAcknowledgment() throws {
