@@ -24,20 +24,36 @@ struct OmiBenchMac: App {
         MenuBarExtra {
             MacMenuView(worker: worker, inMenu: true)
         } label: {
-            Image(nsImage: Self.menuIcon).accessibilityLabel("Omi Bench")
+            MacMenuIcon(worker: worker)
         }
         .menuBarExtraStyle(.window)
     }
 
+}
+
+private struct MacMenuIcon: View {
+    @ObservedObject var worker: MacWorker
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let active = !reduceMotion && (worker.state.hasPrefix("Transcribing") || worker.modelStatus == "Downloading model…")
+        TimelineView(.animation(minimumInterval: 0.15, paused: !active)) { context in
+            let phase = active ? Int(context.date.timeIntervalSinceReferenceDate / 0.15) % Self.frames.count : 0
+            Image(nsImage: Self.frames[phase]).accessibilityLabel("Omi Bench")
+        }
+    }
+
     // Keep the ring and five bars legible at menu size. A template follows
     // the menu bar's contrast on both light and dark backgrounds.
-    private static let menuIcon: NSImage = {
+    private static let frames: [NSImage] = (0..<8).map { phase in
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { bounds in
             NSColor.black.set()
             let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
             ring.lineWidth = 1.6
             ring.stroke()
-            for (index, height) in [3.0, 6.0, 10.0, 6.0, 3.0].enumerated() {
+            for (index, base) in [3.0, 6.0, 10.0, 6.0, 3.0].enumerated() {
+                let wave = sin(Double(phase) * .pi / 4)
+                let height = base + (index.isMultiple(of: 2) ? wave : -wave)
                 let center = 4.5 + CGFloat(index) * 2.25
                 let bar = NSRect(x: center - 0.8, y: 9 - height / 2, width: 1.6, height: height)
                 NSBezierPath(roundedRect: bar, xRadius: 0.8, yRadius: 0.8).fill()
@@ -46,7 +62,7 @@ struct OmiBenchMac: App {
         }
         image.isTemplate = true
         return image
-    }()
+    }
 }
 
 private struct MacStatusView: View {
