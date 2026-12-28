@@ -10,8 +10,8 @@
     100000000000000000000005 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = OmiBenchMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
     100000000000000000000006 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000101,100000000000000000000102,100000000000000000000103,100000000000000000000105,100000000000000000000106,100000000000000000000107,100000000000000000000110,100000000000000000000111,100000000000000000000112); runOnlyForDeploymentPostprocessing = 0; };
     100000000000000000000007 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000108,); runOnlyForDeploymentPostprocessing = 0; };
-    100000000000000000000008 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-    100000000000000000000010 = { isa = PBXGroup; children = (100000000000000000000201,100000000000000000000202,100000000000000000000203); name = Mac; path = .; sourceTree = "<group>"; };
+    100000000000000000000008 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000113); runOnlyForDeploymentPostprocessing = 0; };
+    100000000000000000000010 = { isa = PBXGroup; children = (100000000000000000000201,100000000000000000000202,100000000000000000000203,100000000000000000000204); name = Mac; path = .; sourceTree = "<group>"; };
     100000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/RecordingStore.swift; sourceTree = "<group>"; };
     100000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/Transcript.swift; sourceTree = "<group>"; };
     100000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/Audio.swift; sourceTree = "<group>"; };
@@ -36,10 +36,12 @@
     100000000000000000000110 = { isa = PBXBuildFile; fileRef = 100000000000000000000014; };
     100000000000000000000111 = { isa = PBXBuildFile; fileRef = 100000000000000000000015; };
     100000000000000000000112 = { isa = PBXBuildFile; fileRef = 100000000000000000000017; };
+    100000000000000000000113 = { isa = PBXBuildFile; fileRef = 100000000000000000000204; };
     100000000000000000000108 = { isa = PBXBuildFile; productRef = 100000000000000000000032; };
     100000000000000000000201 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmiBenchMac.swift; sourceTree = "<group>"; };
     100000000000000000000202 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMenuView.swift; sourceTree = "<group>"; };
     100000000000000000000203 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacWorker.swift; sourceTree = "<group>"; };
+    100000000000000000000204 = { isa = PBXFileReference; lastKnownFileType = image.icns; path = OmiBench.icns; sourceTree = "<group>"; };
   };
   rootObject = 100000000000000000000001;
 }

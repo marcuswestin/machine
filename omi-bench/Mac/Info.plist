@@ -4,6 +4,7 @@
   <key>CFBundleDisplayName</key><string>Omi Bench</string>
   <key>CFBundleIdentifier</key><string>local.omibench.mac</string>
   <key>CFBundleName</key><string>Omi Bench</string>
+  <key>CFBundleIconFile</key><string>OmiBench.icns</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
