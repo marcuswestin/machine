@@ -56,6 +56,11 @@ struct BrowseIndex {
             return message
         }
 
+        init(opening: [MessageThread.Message], times: [SourceRange: Timestamp]) {
+            items = opening.map { .message($0, times[$0.source]) }
+            hiddenMessages = 0
+        }
+
         init(messages: [MessageThread.Message], times: [SourceRange: Timestamp], moments: [Entry] = []) {
             let bubbles = messages.prefix(4).map { Item.message($0, times[$0.source]) }
             hiddenMessages = messages.count - bubbles.count
@@ -76,12 +81,16 @@ struct BrowseIndex {
         let ranges: [SourceRange]
         let focus: SourceRange?
         let moments: [Entry]
-        let messages: [MessageThread.Message]
+        var messages: [MessageThread.Message]
         let messageTimes: [SourceRange: Timestamp]
         var momentIndex: Int?
+        var historyCount: Int?
 
         func preview(includeMoments: Bool) -> Preview {
-            Preview(messages: messages, times: messageTimes, moments: includeMoments ? moments : [])
+            if historyCount != nil {
+                return Preview(opening: messages, times: messageTimes)
+            }
+            return Preview(messages: messages, times: messageTimes, moments: includeMoments ? moments : [])
         }
     }
 
@@ -218,7 +227,7 @@ struct BrowseIndex {
                      moments: newestFirst(moments), messages: showMessages ? preview : [], messageTimes: times)
     }
 
-    private func groupEntry(_ group: SavedGroup) -> (row: Entry, thread: MessageThread) {
+    private func groupEntry(_ group: SavedGroup, history: Bool = false) -> (row: Entry, thread: MessageThread) {
         let draft = group.draft
         let kind = draft.kind == .conversation ? "Conversation" : "Monologue"
         let id = "group.\(group.id)"
@@ -232,10 +241,15 @@ struct BrowseIndex {
         }
         // Comments affect recency but have independent speakers and playback.
         let commentTimes = (commentsByGroup[group.id] ?? []).compactMap { recordingEntry($0).timestamp }
-        let row = entry(id, .group(group.id),
+        var row = entry(id, .group(group.id),
                         title: group.insights?.summary, fallbackTitle: pending ?? kind,
                         subtitle: kind, ranges: draft.ranges, messages: thread.messages,
                         showMessages: thread.isMultiSpeaker, moments: moments, commentTimes: commentTimes)
+        if history {
+            row.historyCount = thread.messages.count
+            row.messages = Array(thread.messages.prefix(3))
+            row.title = group.insights?.summary ?? (row.messages.isEmpty ? pending ?? kind : kind)
+        }
         return (row, thread)
     }
 
@@ -268,7 +282,7 @@ struct BrowseIndex {
         return newestFirst(groups.filter {
             filter == .all || (filter == .conversations && $0.draft.kind == .conversation) ||
                 (filter == .monologues && $0.draft.kind == .monologue)
-        }.map { groupEntry($0).row })
+        }.map { groupEntry($0, history: true).row })
     }
 
     func search(_ text: String, topic: String?) -> [Entry] {

@@ -353,13 +353,7 @@ struct Library: View {
                                     .id(item.id)
                                 }
                             } header: {
-                                Text(day.id.formatted(date: .complete, time: .omitted))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 8)
-                                    .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
-                                    .accessibilityAddTraits(.isHeader)
+                                LibraryDayHeader(day: day.id)
                             }
                         }
                     }

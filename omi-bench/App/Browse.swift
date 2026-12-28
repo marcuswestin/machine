@@ -78,6 +78,7 @@ struct Browse: View {
                 ForEach(results) { result in row(result) }
             }
         }
+        .listStyle(.plain)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top > 12
         } action: { _, awayFromTop in
@@ -136,7 +137,7 @@ struct Browse: View {
         guard playback.playing else { return }
         let visible = entries.contains { entry in
             if entry.messages.isEmpty && entry.ranges == playback.active { return true }
-            if history && entry.moments.contains(where: { $0.ranges == playback.active }) { return true }
+            if history && entry.historyCount == nil && entry.moments.contains(where: { $0.ranges == playback.active }) { return true }
             return entry.messages.prefix(4).contains { [ $0.source ] == playback.active }
         }
         if !visible { playback.stop() }
@@ -148,10 +149,16 @@ struct Browse: View {
                 .foregroundStyle(.secondary)
         }
         ForEach(historyDays.keys.sorted(by: >), id: \.self) { day in
-            Section(day == .distantPast ? "Time unknown" : day.formatted(date: .complete, time: .omitted)) {
+            Section {
                 ForEach(historyDays[day] ?? []) { entry in
                     row(entry)
+                        .padding(14)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
+            } header: {
+                LibraryDayHeader(day: day)
             }
         }
     }
@@ -169,7 +176,38 @@ struct Browse: View {
                     header(moment).padding(.leading, 16)
                 }
             }
+            if let count = entry.historyCount {
+                ForEach(entry.moments) { moment in
+                    Divider()
+                    Button {
+                        path.append(route(for: moment))
+                    } label: {
+                        HStack {
+                            Text(moment.title).lineLimit(2)
+                            Spacer()
+                            Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+                        }
+                        .font(.caption)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(.primary)
+                    .accessibilityIdentifier("history." + moment.id)
+                }
+                historyFooter(count: count, ranges: entry.ranges)
+            }
         }
+    }
+
+    private func historyFooter(count: Int, ranges: [SourceRange]) -> some View {
+        let seconds = ranges.reduce(0) { $0 + $1.end - $1.start }
+        let duration = Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        return Text("\(count) \(count == 1 ? "message" : "messages") · \(duration)")
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
     }
 
     private func header(_ entry: BrowseIndex.Entry) -> some View {
@@ -196,10 +234,12 @@ struct Browse: View {
                         Text(stamp)
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
-                    if entry.messages.isEmpty || (entry.focus == nil && entry.title != entry.messages.first?.text) {
+                    if entry.historyCount != nil || entry.messages.isEmpty || (entry.focus == nil && entry.title != entry.messages.first?.text) {
                         Text(entry.title)
                     }
-                    Text(entry.subtitle).font(.caption).foregroundStyle(.secondary)
+                    if entry.title != entry.subtitle {
+                        Text(entry.subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
@@ -217,6 +257,20 @@ struct Browse: View {
         case .group(let id): return .group(id: id, focus: entry.focus, momentIndex: entry.momentIndex)
         case .recording(let recording): return .recording(id: recording.id, focus: entry.focus)
         }
+    }
+}
+
+struct LibraryDayHeader: View {
+    let day: Date
+
+    var body: some View {
+        Text(day == .distantPast ? "Time unknown" : day.formatted(date: .complete, time: .omitted))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+            .background(Color(uiColor: .systemBackground))
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
