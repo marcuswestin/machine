@@ -90,7 +90,7 @@ struct LibraryToolbar: ToolbarContent {
 struct MacStatusView: View {
     @ObservedObject var processing: Processing
     @Binding var pairingPrompt: Bool
-    @EnvironmentObject private var bench: Bench
+    @ObservedObject var bench: Bench
 
     private var connectionLabel: String {
         guard processing.paired else { return "Pairing required" }
@@ -170,12 +170,17 @@ private struct LibraryStatus: View {
     }
 
     @ViewBuilder private var status: some View {
-        if bridge.fullAlertPending || bookmarkSaved || actions?.updating == true || !bridge.warning.isEmpty ||
+        if bridge.fullAlertPending || bridge.batteryAlertPending || bookmarkSaved || actions?.updating == true || !bridge.warning.isEmpty ||
             work != nil || issue != nil || lowStorage {
             VStack(spacing: 5) {
                 if bridge.fullAlertPending {
                     Button("Acknowledge pendant storage alert", systemImage: "exclamationmark.triangle.fill") {
                         bridge.acknowledgeFullAlert()
+                    }.foregroundStyle(.orange)
+                }
+                if bridge.batteryAlertPending {
+                    Button("Acknowledge low battery", systemImage: "battery.25percent") {
+                        bridge.acknowledgeBatteryAlert()
                     }.foregroundStyle(.orange)
                 }
                 if bookmarkSaved { Label("Bookmark saved", systemImage: "bookmark.fill").foregroundStyle(.teal) }

@@ -142,6 +142,9 @@ struct PendantView: View {
                     if bridge.fullAlertPending {
                         Button("Acknowledge storage alert") { bridge.acknowledgeFullAlert() }
                     }
+                    if bridge.batteryAlertPending {
+                        Button("Acknowledge low battery") { bridge.acknowledgeBatteryAlert() }
+                    }
                     Stepper(value: $tapWindowTenths, in: 5...30) {
                         LabeledContent("Response window") {
                             Text("\(Double(tapWindowTenths) / 10, specifier: "%.1f") s").monospacedDigit()

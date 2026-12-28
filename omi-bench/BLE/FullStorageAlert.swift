@@ -1,5 +1,23 @@
 import Foundation
 
+struct BatteryAlert: Codable, Equatable {
+    private(set) var pending = false
+    private var previous = 100
+
+    mutating func observe(_ level: Int, charging: Bool) -> Int? {
+        let old = previous
+        previous = level
+        if charging || level > 25 { pending = false }
+        guard !charging, let threshold = [10, 25, 50].first(where: { old > $0 && level <= $0 }) else {
+            return nil
+        }
+        pending = threshold <= 25
+        return threshold
+    }
+
+    mutating func acknowledge() { pending = false }
+}
+
 struct FullStorageAlert: Codable, Equatable {
     private struct Scope: Codable, Hashable {
         let device: UUID

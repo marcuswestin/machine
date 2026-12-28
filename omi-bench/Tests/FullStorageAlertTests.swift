@@ -3,6 +3,24 @@ import XCTest
 @testable import BenchCore
 
 final class FullStorageAlertTests: XCTestCase {
+    func testBatteryThresholdsAndAcknowledgment() {
+        var alert = BatteryAlert()
+        XCTAssertEqual(alert.observe(50, charging: false), 50)
+        XCTAssertFalse(alert.pending)
+        XCTAssertNil(alert.observe(49, charging: false))
+        XCTAssertEqual(alert.observe(25, charging: false), 25)
+        XCTAssertTrue(alert.pending)
+        alert.acknowledge()
+        XCTAssertNil(alert.observe(24, charging: false))
+        XCTAssertFalse(alert.pending)
+        XCTAssertEqual(alert.observe(10, charging: false), 10)
+        XCTAssertTrue(alert.pending)
+        XCTAssertNil(alert.observe(10, charging: true))
+        XCTAssertFalse(alert.pending)
+        XCTAssertNil(alert.observe(60, charging: true))
+        XCTAssertEqual(alert.observe(50, charging: false), 50)
+    }
+
     private let device = UUID()
 
     private func info(_ unread: UInt64 = 100, ring: UInt64 = 1, read: UInt64 = 50) throws -> RingInfo {

@@ -50,6 +50,11 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     @Published private(set) var fullAlertPending = false
     private static let fullAlertKey = "pendant.fullStorageAlert"
     private static let storageNotice = "pendant.storage"
+    private static let batteryNotice = "pendant.battery"
+    @Published private(set) var batteryAlertPending = false
+    private var batteryAlert = BatteryAlert()
+    private var batteryTimer: DispatchWorkItem?
+    private var batteryKey: String? { peer.map { "pendant.battery.\($0.identifier)" } }
     private var requestedNotifications = false
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -60,8 +65,10 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         guard response.actionIdentifier == "acknowledge" else { completionHandler(); return }
+        let identifier = response.notification.request.identifier
         DispatchQueue.main.async { [weak self] in
-            self?.acknowledgeFullAlert()
+            if identifier == Self.batteryNotice { self?.acknowledgeBatteryAlert() }
+            else if identifier == Self.storageNotice { self?.acknowledgeFullAlert() }
             completionHandler()
         }
     }
@@ -393,6 +400,7 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
             }
             retriedBackgroundConnection = false
             scheduleFullAlert()
+            scheduleBatteryAlert()
             if catchUpHead == nil { finishBackgroundSync(success: false) }
             refreshPower(force: true)
             if !mutePending { readMute() }
@@ -597,6 +605,10 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
         fullAlertTimer?.cancel()
         fullAlertTimer = nil
         fullAlertPending = false
+        batteryTimer?.cancel()
+        batteryTimer = nil
+        batteryAlertPending = false
+        batteryAlert = BatteryAlert()
         #if DEBUG
         testAlert = nil
         #endif
@@ -2033,6 +2045,64 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
         UNUserNotificationCenter.current().add(request)
     }
 
+    private func observeBattery() {
+        guard let charge, let charging, let key = batteryKey else { return }
+        if let data = UserDefaults.standard.data(forKey: key),
+           let saved = try? JSONDecoder().decode(BatteryAlert.self, from: data) {
+            batteryAlert = saved
+        }
+        let before = batteryAlert
+        let threshold = batteryAlert.observe(charge, charging: charging)
+        if before != batteryAlert { saveBatteryAlert() }
+        batteryAlertPending = batteryAlert.pending
+        if let threshold {
+            let content = UNMutableNotificationContent()
+            content.title = "Pendant battery at \(charge)%"
+            content.body = threshold == 50 ? "Half of the pendant’s charge remains." : "Charge the pendant soon. Tap it or acknowledge this alert to stop the buzzes."
+            content.sound = .default
+            if threshold <= 25 {
+                content.categoryIdentifier = Self.storageNotice
+                content.interruptionLevel = .timeSensitive
+            }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.batteryNotice, content: content, trigger: nil))
+        }
+        if charging || !batteryAlertPending {
+            batteryTimer?.cancel()
+            batteryTimer = nil
+            if charging { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.batteryNotice]) }
+        } else {
+            scheduleBatteryAlert()
+        }
+    }
+
+    private func saveBatteryAlert() {
+        if let key = batteryKey, let data = try? JSONEncoder().encode(batteryAlert) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    private func scheduleBatteryAlert() {
+        guard batteryAlertPending, !fullAlertPending, batteryTimer == nil, let peer, peer.state == .connected,
+              let pulse = hapticCharacteristic, gestureCharacteristic?.isNotifying == true else { return }
+        peer.writeValue(Data([1]), for: pulse, type: .withResponse)
+        trace("batteryAlertBuzz")
+        let timer = DispatchWorkItem { [weak self] in
+            self?.batteryTimer = nil
+            self?.scheduleBatteryAlert()
+        }
+        batteryTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.1, execute: timer)
+    }
+
+    func acknowledgeBatteryAlert() {
+        batteryTimer?.cancel()
+        batteryTimer = nil
+        batteryAlertPending = false
+        batteryAlert.acknowledge()
+        saveBatteryAlert()
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.batteryNotice])
+    }
+
     // Repeated INFO notifications must not restart an active burst.
     private func scheduleFullAlert() {
         guard fullAlertPending, fullAlertTimer == nil, gestureCharacteristic?.isNotifying == true,
@@ -2070,6 +2140,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
         fullAlertTimer?.cancel()
         fullAlertTimer = nil
         fullAlertPending = false
+        scheduleBatteryAlert()
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [Self.storageNotice])
         center.removeDeliveredNotifications(withIdentifiers: [Self.storageNotice])
@@ -2249,6 +2320,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
                   let bytes = characteristic.value else { return }
             if PendantButtonEvent.isSingleTap(bytes) {
                 if fullAlertPending { acknowledgeFullAlert() }
+                else if batteryAlertPending { acknowledgeBatteryAlert() }
                 else { receiveTap(from: device) }
             } else if PendantButtonEvent.isDoubleTap(bytes) {
                 finishTapSequence()
@@ -2270,6 +2342,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
             if charge != value {
                 charge = value
                 showInfo()
+                observeBattery()
             }
             trace("batteryRead")
             return
@@ -2282,6 +2355,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
             if characteristic === chargingCharacteristic {
                 if charging != value {
                     charging = value
+                    observeBattery()
                     // A charger transition can also change the reported level.
                     if let batteryCharacteristic { device.readValue(for: batteryCharacteristic) }
                 }
