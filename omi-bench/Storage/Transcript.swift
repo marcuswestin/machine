@@ -14,6 +14,12 @@ public struct Recording: Codable, Identifiable, Sendable, Equatable {
     }
 }
 
+struct TimedText: Codable, Sendable, Equatable {
+    let start: Double
+    let end: Double
+    let text: String
+}
+
 public struct Segment: Codable, Sendable, Equatable {
     public let start: Double
     public let end: Double
@@ -21,6 +27,8 @@ public struct Segment: Codable, Sendable, Equatable {
     public let text: String
     public let confidence: Double?
     public let event: String?
+    // Optional for runs saved before word-level alignment was recorded.
+    var units: [TimedText]?
 
     public init(start: Double, end: Double, speaker: String?, text: String,
                 confidence: Double? = nil, event: String? = nil) {
@@ -90,6 +98,11 @@ public struct Transcript: Codable, Identifiable, Sendable, Equatable {
                   !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                     segment.event?.isEmpty == false,
                   (0...1).contains(segment.confidence ?? 0) else { throw StoreError.invalidResult }
+            if let units = segment.units {
+                guard units.allSatisfy({ $0.start >= segment.start && $0.start < $0.end && $0.end <= segment.end }),
+                      units.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) == segment.text
+                else { throw StoreError.invalidResult }
+            }
             previous = segment.start
         }
     }

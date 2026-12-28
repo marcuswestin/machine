@@ -14,11 +14,60 @@ private enum ModelError: LocalizedError {
     }
 }
 
-private enum SpeakerModel {
+enum SpeakerModel {
+    static let cache = Cache()
     static let revision = Repo.diarizer.revision
     static let version = "Community-1 \(revision.prefix(7)) · FluidAudio 0.18.8"
     static let folder = OfflineDiarizerModels.defaultModelsDirectory()
         .appendingPathComponent(Repo.diarizer.folderName)
+
+    // Share only the read-only models. Each job owns its manager and speaker settings.
+    actor Cache {
+        private var foreground = false
+        private var models: OfflineDiarizerModels?
+        private var expiration: Task<Void, Never>?
+        private var generation = 0
+
+        func setForeground(_ active: Bool) {
+            foreground = active
+            if !active { clear() }
+        }
+
+        func clear() {
+            generation += 1
+            expiration?.cancel()
+            expiration = nil
+            models = nil
+        }
+
+        private var canRetain: Bool {
+            let thermal = ProcessInfo.processInfo.thermalState
+            return foreground && (thermal == .nominal || thermal == .fair)
+        }
+
+        func load() async throws -> OfflineDiarizerModels {
+            try Task.checkCancellation()
+            if !canRetain { clear() }
+            let current = generation
+            let loaded: OfflineDiarizerModels
+            if let models {
+                loaded = models
+            } else {
+                loaded = try await OfflineDiarizerModels.load()
+                try Task.checkCancellation()
+            }
+            // A warning or background transition during loading invalidates the insert.
+            guard current == generation, canRetain else { return loaded }
+            models = loaded
+            expiration?.cancel()
+            expiration = Task {
+                do { try await Task.sleep(for: .seconds(30)) }
+                catch { return }
+                clear()
+            }
+            return loaded
+        }
+    }
 
     static func installed(_ folder: URL, revision: String) -> Bool {
         let marker = folder.appendingPathComponent(".fluidaudio-revision")
@@ -33,8 +82,10 @@ private enum SpeakerModel {
     }
 
     static func install() async throws {
+        await cache.clear()
         try Task.checkCancellation()
         _ = try await OfflineDiarizerModels.load()
+        try Task.checkCancellation()
     }
 
     static func label(_ parts: [SpeechPart], from url: URL, count: Int?) async throws -> [Segment] {
@@ -50,8 +101,16 @@ private enum SpeakerModel {
         config.embedding.batchSize = 8
         config.clustering.numSpeakers = count
         let manager = OfflineDiarizerManager(config: config)
-        manager.initialize(models: try await OfflineDiarizerModels.load())
-        let speakers = try await manager.process(url).segments
+        manager.initialize(models: try await cache.load())
+        try Task.checkCancellation()
+        let speakers: [TimedSpeakerSegment]
+        do {
+            speakers = try await manager.process(url).segments
+        } catch {
+            // A diarization failure must not discard recognized words.
+            try Task.checkCancellation()
+            speakers = []
+        }
         return try align(parts, to: speakers, duration: duration)
     }
 }
@@ -82,16 +141,36 @@ struct ParakeetEngine: LocalEngine {
     }
 
     func run(_ url: URL) async throws -> [Segment] {
+        try await run(url, progress: nil)
+    }
+
+    func run(_ url: URL, progress: (@Sendable (Int) -> Void)?) async throws -> [Segment] {
         ModelHub.offlineMode = true
         guard await status() == "Installed" else { throw ModelError.unavailable }
-        let parts = try await recognize(url)
+        let parts = try await recognize(url, progress: progress)
         return try await SpeakerModel.label(parts, from: url, count: count)
     }
 
-    private func recognize(_ url: URL) async throws -> [SpeechPart] {
+    private func recognize(_ url: URL, progress: (@Sendable (Int) -> Void)?) async throws -> [SpeechPart] {
+        try Task.checkCancellation()
         let models = try AsrModels.loadLocal(from: folder, version: .v3, encoderPrecision: .int8V2)
+        try Task.checkCancellation()
         let manager = AsrManager(models: models)
         var state = try TdtDecoderState(decoderLayers: models.version.decoderLayers)
+        let observer: Task<Void, Never>?
+        if let progress {
+            let stream = await manager.transcriptionProgressStream
+            observer = Task {
+                do {
+                    for try await value in stream where value.isFinite && value < 1 {
+                        progress(Int((max(0, value) * 100).rounded(.down)))
+                    }
+                } catch { return }
+            }
+        } else {
+            observer = nil
+        }
+        defer { observer?.cancel() }
         try Task.checkCancellation()
         let result = try await manager.transcribe(url, decoderState: &state)
         await manager.cleanup()
@@ -194,7 +273,7 @@ struct AppleEngine: LocalEngine {
     }
 }
 
-private struct SpeechPart {
+struct SpeechPart {
     let start: Double
     var end: Double
     var text: String
@@ -224,7 +303,7 @@ private struct SpeechPart {
 private func align(_ parts: [SpeechPart], to speakers: [TimedSpeakerSegment], duration: Double) throws -> [Segment] {
     let sorted = speakers.sorted { $0.startTimeSeconds < $1.startTimeSeconds }
     var first = 0
-    var turns: [(speaker: String?, part: SpeechPart)] = []
+    var turns: [(speaker: String?, part: SpeechPart, units: [TimedText])] = []
     var previous = 0.0
     for part in parts {
         try Task.checkCancellation()
@@ -243,17 +322,21 @@ private func align(_ parts: [SpeechPart], to speakers: [TimedSpeakerSegment], du
                 speaker = candidate.speakerId
             }
         }
+        let unit = TimedText(start: part.start, end: min(part.end, duration), text: part.text)
         if let last = turns.last, last.speaker == speaker, part.start - last.part.end < 1,
            part.end - last.part.start < 20 {
             turns[turns.count - 1].part.append(part)
+            turns[turns.count - 1].units.append(unit)
         } else {
-            turns.append((speaker, part))
+            turns.append((speaker, part, [unit]))
         }
     }
     return turns.compactMap { turn in
         let text = turn.part.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        return Segment(start: turn.part.start, end: min(turn.part.end, duration), speaker: turn.speaker,
-                       text: text, confidence: turn.part.confidence)
+        var segment = Segment(start: turn.part.start, end: min(turn.part.end, duration), speaker: turn.speaker,
+                              text: text, confidence: turn.part.confidence)
+        segment.units = turn.units
+        return segment
     }
 }
