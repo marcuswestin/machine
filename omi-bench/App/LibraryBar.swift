@@ -143,8 +143,9 @@ struct MacStatusView: View {
             }
 
             Section("Completed work") {
-                LabeledContent("Mac transcriptions", value: processing.macJobsCompleted.formatted())
-                LabeledContent("iCloud results imported", value: processing.cloudRunsImported.formatted())
+                LabeledContent("Mac results on this iPhone", value: (processing.macJobsCompleted + processing.cloudRunsImported).formatted())
+                LabeledContent("Received over Wi-Fi", value: processing.macJobsCompleted.formatted())
+                LabeledContent("Imported from iCloud", value: processing.cloudRunsImported.formatted())
             }
         }
         .listStyle(.plain)

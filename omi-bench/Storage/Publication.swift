@@ -8,12 +8,15 @@ public enum SyncStatus: String, Sendable {
 actor PublicationQueue {
     static let shared = PublicationQueue()
 
-    func sync(_ store: RecordingStore, only id: UUID? = nil) throws -> [UUID: SyncStatus] {
+    func sync(_ store: RecordingStore, only id: UUID? = nil) async throws -> [UUID: SyncStatus] {
         guard store.selectedFolderName != nil else { return [:] }
         var states = [UUID: SyncStatus]()
         var firstError: Error?
         let clips = try id.map { [try store.readRecording($0)] } ?? store.recordings()
-        for clip in clips {
+        for (index, clip) in clips.enumerated() {
+            // A full upload check can cover thousands of recordings. Yield to
+            // newly committed audio and incoming transcripts between batches.
+            if index.isMultiple(of: 8) { await Task.yield() }
             try Task.checkCancellation()
             guard !clip.source.hasPrefix("Synthetic · ") else { continue }
             do {

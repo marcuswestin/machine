@@ -55,9 +55,9 @@ final class Processing: ObservableObject {
     private var foreground = false
     @Published private(set) var macStatus = "Waiting for work"
     @Published private(set) var macReachable: Bool?
-    @Published private(set) var macJobsCompleted = 0
-    @Published private(set) var cloudRunsImported = 0
-    @Published private(set) var lastMacJob: Date?
+    @Published private(set) var cloudRunsImported = UserDefaults.standard.integer(forKey: "MacLink.cloudRuns")
+    @Published private(set) var lastMacJob = UserDefaults.standard.object(forKey: "MacLink.lastJob") as? Date
+    @Published private(set) var macJobsCompleted = UserDefaults.standard.integer(forKey: "MacLink.directRuns")
     private var cloudIntake: Task<Void, Never>?
     private var cloudOffset = 0
     private var macCode = UserDefaults.standard.string(forKey: "MacLink.secret")
@@ -781,6 +781,7 @@ final class Processing: ObservableObject {
         if let count = try? await PublicationQueue.shared.pullRemoteRuns(store, recordings: clips, limit: clips.count),
            count > 0 {
             cloudRunsImported += count
+            UserDefaults.standard.set(cloudRunsImported, forKey: "MacLink.cloudRuns")
         }
     }
 
@@ -827,6 +828,8 @@ final class Processing: ObservableObject {
                     if success {
                         self.macJobsCompleted += 1
                         self.lastMacJob = Date()
+                        UserDefaults.standard.set(self.macJobsCompleted, forKey: "MacLink.directRuns")
+                        UserDefaults.standard.set(self.lastMacJob, forKey: "MacLink.lastJob")
                     }
                     if !success { self.nextMacAttempt = Date().addingTimeInterval(30) }
                 }
