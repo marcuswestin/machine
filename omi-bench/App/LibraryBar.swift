@@ -27,7 +27,6 @@ extension EnvironmentValues {
 struct LibraryToolbar: ToolbarContent {
     @EnvironmentObject private var processing: Processing
     @Environment(\.libraryActions) private var actions
-    @AppStorage(PendantPulsePattern.durationModeKey) private var durationMode = false
     let back: () -> Void
     #if DEBUG
     @AppStorage("keepScreenAwake") private var keepScreenAwake = true
@@ -49,18 +48,6 @@ struct LibraryToolbar: ToolbarContent {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             menu.offset(x: 8)
-            Button { durationMode.toggle() } label: {
-                Text(durationMode ? "ms" : "1·2·3·4")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.teal)
-                    .frame(width: 48, height: 36)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("library.stageBuzz")
-            .accessibilityLabel("Stage buzz mode")
-            .accessibilityValue(durationMode ? "100, 300, 500 or two 500 millisecond buzzes" : "One to four short buzzes")
-            .accessibilityHint("Switch between buzz duration and count.")
             PendantButton { actions?.open(.pendant) }
             Button { actions?.open(.mac) } label: {
                 Image(systemName: processing.paired

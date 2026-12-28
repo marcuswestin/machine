@@ -46,7 +46,6 @@ struct PendantButtonEvent {
 }
 
 struct PendantPulsePattern: Equatable {
-    static let durationModeKey = "pendant.stageBuzzByDuration"
     enum Kind { case stage, microphone, reconnect }
     let kind: Kind
     // The Omi motor accepts one byte per pulse, with fixed durations.
@@ -66,16 +65,13 @@ struct PendantPulsePattern: Equatable {
         intervalAfterAck = duration + gap
     }
 
-    static func stage(_ number: Int, byDuration: Bool) -> Self {
-        if byDuration {
-            if number == 4 {
-                return Self(.stage, command: 3, duration: 500, count: 2, gap: 100, initialDelay: 100)
-            }
-            // Firmware commands 1, 2 and 3 produce 100, 300 and 500 ms respectively.
-            return Self(.stage, command: UInt8(number), duration: 100 + (number - 1) * 200,
-                        count: 1, gap: 0, initialDelay: 100)
+    static func stage(_ number: Int) -> Self {
+        if number == 4 {
+            return Self(.stage, command: 1, duration: 100, count: 2, gap: 50, initialDelay: 100)
         }
-        return Self(.stage, command: 1, duration: 100, count: number, gap: 50, initialDelay: 100)
+        // Firmware commands 1, 2 and 3 produce 100, 300 and 500 ms respectively.
+        return Self(.stage, command: UInt8(number), duration: 100 + (number - 1) * 200,
+                    count: 1, gap: 0, initialDelay: 100)
     }
     static let mute = Self(.microphone, command: 3, duration: 500, count: 1, gap: 0, initialDelay: 0)
     static let unmute = Self(.microphone, command: 2, duration: 300, count: 2, gap: 100, initialDelay: 0)

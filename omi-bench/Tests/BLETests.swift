@@ -62,14 +62,6 @@ final class BLETests: XCTestCase {
     }
 
     func testPendantConfirmationPulseTiming() {
-        for stage in 1...4 {
-            let pattern = PendantPulsePattern.stage(stage, byDuration: false)
-            XCTAssertEqual(pattern.command, 1)
-            XCTAssertEqual(pattern.count, stage)
-            XCTAssertEqual(pattern.initialDelay, 100)
-            XCTAssertEqual(pattern.duration, 100)
-            XCTAssertEqual(pattern.intervalAfterAck, 150)
-        }
         XCTAssertEqual(PendantPulsePattern.reconnect.command, 3)
         XCTAssertEqual(PendantPulsePattern.reconnect.count, 3)
         XCTAssertEqual(PendantPulsePattern.reconnect.initialDelay, 0)
@@ -77,13 +69,13 @@ final class BLETests: XCTestCase {
     }
 
     func testStageFeedbackByDuration() {
-        let fourth = PendantPulsePattern.stage(4, byDuration: true)
-        XCTAssertEqual(fourth.command, 3)
+        let fourth = PendantPulsePattern.stage(4)
+        XCTAssertEqual(fourth.command, 1)
         XCTAssertEqual(fourth.count, 2)
-        XCTAssertEqual(fourth.duration, 500)
-        XCTAssertEqual(fourth.intervalAfterAck, 600)
+        XCTAssertEqual(fourth.duration, 100)
+        XCTAssertEqual(fourth.intervalAfterAck, 150)
         for (stage, duration) in [(1, 100), (2, 300), (3, 500)] {
-            let pattern = PendantPulsePattern.stage(stage, byDuration: true)
+            let pattern = PendantPulsePattern.stage(stage)
             XCTAssertEqual(pattern.kind, .stage)
             XCTAssertEqual(pattern.command, UInt8(stage))
             XCTAssertEqual(pattern.duration, duration)

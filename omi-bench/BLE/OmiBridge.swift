@@ -2083,8 +2083,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
                                          date: Date().addingTimeInterval(-delay))
         }
         if hapticCharacteristic != nil {
-            let byDuration = UserDefaults.standard.bool(forKey: PendantPulsePattern.durationModeKey)
-            let feedback = PendantPulsePattern.stage(stage, byDuration: byDuration)
+            let feedback = PendantPulsePattern.stage(stage)
             if pulseSequence?.pattern.kind == .microphone {
                 stageAfterMute = feedback
             } else {
