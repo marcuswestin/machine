@@ -58,7 +58,7 @@ public struct RecordingStore: Sendable {
         try files.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
     }
 
-    private func readRecording(_ id: UUID) throws -> Recording {
+    func readRecording(_ id: UUID) throws -> Recording {
         let data = try Data(contentsOf: directory(id).appendingPathComponent("metadata.json"))
         let recording = try JSONDecoder().decode(Recording.self, from: data)
         guard recording.id == id, recording.duration > 0, recording.duration.isFinite,

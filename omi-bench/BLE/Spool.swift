@@ -1,6 +1,17 @@
 import Foundation
 import CryptoKit
 
+extension RecordingStore {
+    // A committed import already holds the original WAV and packet directory.
+    // Retry missing or mismatched copies through normal recovery and validation.
+    func needsPendantRecovery(_ id: UUID, spool: Spool) -> Bool {
+        guard let clip = try? readRecording(id), clip.source == "Omi pendant" else { return true }
+        let local = directory(id)
+        return !files.contentsEqual(atPath: spool.raw(id).path, andPath: local.appendingPathComponent("raw").path)
+            || !files.contentsEqual(atPath: spool.wav(id).path, andPath: local.appendingPathComponent("original.wav").path)
+    }
+}
+
 struct LivePacket: Codable {
     let received: Date
     let bytes: Data
@@ -27,6 +38,11 @@ struct Receipt: Codable, Equatable {
 struct Spool {
     let store: RecordingStore
     var root: URL { store.root }
+
+    // Verify raw snapshots in the library without changing directory protection.
+    init(store: RecordingStore) {
+        self.store = store
+    }
 
     init(_ root: URL) throws {
         store = try RecordingStore(root: root)

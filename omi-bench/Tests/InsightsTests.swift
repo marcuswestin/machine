@@ -49,6 +49,19 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Insights.self, from: data), insights)
     }
 
+    func testNewRunKeepsEarlierAnalysisInHistoryOnly() throws {
+        let (store, clip, run) = try fixture()
+        let insights = Insights(summary: "Greeting", topics: ["Swedish"], events: [])
+        try store.saveInsights(insights, for: run)
+        let newer = Transcript(recording: clip, engine: "New", version: "2", elapsed: 1,
+                               segments: [Segment(start: 0, end: 1, speaker: nil, text: "New words")])
+        try store.save(newer)
+        let item = try XCTUnwrap(Conversation.load(store).first)
+        XCTAssertEqual(item.insights, insights)
+        XCTAssertEqual(item.preview, "New words")
+        XCTAssertNil(try store.insights(for: newer))
+    }
+
     func testInvalidAnalysisAndMissingRun() throws {
         let (store, clip, run) = try fixture()
         for event in [Moment(title: "Late", start: 0, end: 2),
