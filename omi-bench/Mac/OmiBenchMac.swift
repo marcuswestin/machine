@@ -28,19 +28,29 @@ struct OmiBenchMac: App {
         }
         .menuBarExtraStyle(.window)
     }
-
 }
 
 private struct MacMenuIcon: View {
-    @ObservedObject var worker: MacWorker
+    let worker: MacWorker
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var frame = 0
 
     var body: some View {
-        let active = !reduceMotion && (worker.state.hasPrefix("Transcribing") || worker.modelStatus == "Downloading model…")
-        TimelineView(.animation(minimumInterval: 0.15, paused: !active)) { context in
-            let phase = active ? Int(context.date.timeIntervalSinceReferenceDate / 0.15) % Self.frames.count : 0
-            Image(nsImage: Self.frames[phase]).accessibilityLabel("Omi Bench")
-        }
+        Image(nsImage: Self.frames[frame])
+            .accessibilityLabel("Omi Bench")
+            .task(id: reduceMotion) {
+                frame = 0
+                guard !reduceMotion else { return }
+                // A MenuBarExtra hosts an AppKit status button. A SwiftUI
+                // animation timeline can keep invalidating its layout.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    guard !Task.isCancelled else { return }
+                    let active = worker.state.hasPrefix("Transcribing") || worker.modelStatus == "Downloading model…"
+                    let next = active ? (frame + 1) % Self.frames.count : 0
+                    if next != frame { frame = next }
+                }
+            }
     }
 
     // Keep the ring and five bars legible at menu size. A template follows
@@ -76,6 +86,7 @@ private struct MacStatusView: View {
                 Text("Activity log").tag(1)
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .padding(.horizontal, 24)
             .padding(.top, 18)
             .padding(.bottom, 10)
