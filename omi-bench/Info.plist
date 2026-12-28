@@ -2,9 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleDisplayName</key><string>Omi Bench</string>
-<key>NSBluetoothAlwaysUsageDescription</key><string>Inspect a selected pendant and receive audio only when you start a transfer.</string>
-<key>UIBackgroundModes</key><array><string>bluetooth-central</string><string>processing</string></array>
-<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>local.omibench.process</string></array>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your selected pendant and copy audio in the background when you enable automatic import.</string>
+<key>NSMicrophoneUsageDescription</key><string>Hold the iPhone microphone button to record a monologue or a comment on an open conversation or monologue.</string>
+<key>UIBackgroundModes</key><array><string>bluetooth-central</string><string>fetch</string><string>processing</string></array>
+<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>local.omibench.refresh</string><string>local.omibench.process</string><string>$(PRODUCT_BUNDLE_IDENTIFIER).catchup.*</string></array>
 <key>NSUbiquitousContainers</key>
 <dict>
   <key>iCloud.$(PRODUCT_BUNDLE_IDENTIFIER)</key>

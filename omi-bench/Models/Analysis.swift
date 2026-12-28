@@ -46,8 +46,10 @@ enum LocalAnalysis {
     identifying details. Do not infer identities. Keep the summary under 45 words.
     """
 
-    static func analyze(_ transcript: Transcript) async throws -> Insights {
-        guard transcript.failure == nil, !transcript.segments.isEmpty else { throw Issue.invalid }
+    static func analyze(_ group: GroupDraft,
+                        progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> Insights {
+        let segments = group.analysisSegments
+        guard !segments.isEmpty else { throw Issue.invalid }
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available: break
@@ -61,11 +63,29 @@ enum LocalAnalysis {
         }
         guard model.supportsLocale() else { throw Issue.language }
 
+        let sections = blocks(segments)
+        guard !sections.isEmpty else { throw Issue.invalid }
+        // Count each level of the four-way reduction, including a short final batch.
+        var remaining = sections.count
+        var total = remaining
+        while remaining > 1 {
+            remaining = (remaining + 3) / 4
+            total += remaining
+        }
+        var completed = 0
+        func reportCompletion() throws {
+            try Task.checkCancellation()
+            completed += 1
+            progress(completed * 100 / total)
+        }
+        try Task.checkCancellation()
+        progress(0)
         var summaries: [Summary] = []
         var moments: [Moment] = []
-        for block in blocks(transcript.segments) {
+        for block in sections {
             let prompt = "Use only line numbers \(block.indices.lowerBound + 1) through \(block.indices.upperBound + 1) for events. A single line can be both first and last.\n" + block.text
             let section = try await generate(Section.self, prompt: prompt)
+            try reportCompletion()
             summaries.append(section.overview)
             for event in section.events {
                 // A fabricated line number must never become a playback offset.
@@ -73,9 +93,9 @@ enum LocalAnalysis {
                 guard event.first > 0, event.last >= event.first,
                       block.indices.contains(event.first - 1), block.indices.contains(event.last - 1) else { continue }
                 let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                let start = transcript.segments[event.first - 1].start
-                let end = transcript.segments[(event.first - 1)...(event.last - 1)].map(\.end).max() ?? start
-                guard !title.isEmpty, start >= 0, end > start, end <= transcript.duration else { continue }
+                let start = segments[event.first - 1].start
+                let end = segments[(event.first - 1)...(event.last - 1)].map(\.end).max() ?? start
+                guard !title.isEmpty, start >= 0, end > start, end <= group.duration else { continue }
                 moments.append(Moment(title: title, start: start, end: end))
             }
         }
@@ -87,6 +107,7 @@ enum LocalAnalysis {
                 let prompt = group.map { $0.summary + "\n" + $0.topics.joined(separator: ", ") }
                     .joined(separator: "\n\n")
                 combined.append(try await generate(Summary.self, prompt: prompt))
+                try reportCompletion()
             }
             summaries = combined
         }
@@ -94,7 +115,7 @@ enum LocalAnalysis {
         guard let overview = summaries.first else { throw Issue.invalid }
         let insights = Insights(summary: overview.summary, topics: overview.topics,
                                 events: moments.sorted { $0.start < $1.start })
-        try insights.validate(duration: transcript.duration)
+        try insights.validate(duration: group.duration)
         return insights
     }
 

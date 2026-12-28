@@ -1,11 +1,10 @@
-import AVFoundation
 import SwiftUI
 
 @MainActor
 final class ClipInbox: ObservableObject {
     @Published var latest: URL?
     @Published var message: String?
-    private var player: AVAudioPlayer?
+    private(set) var commitFailures = 0
     private let queue = DispatchQueue(label: "OmiBench.import", qos: .utility)
 
     func receive(_ audio: URL, _ raw: URL, store: RecordingStore) {
@@ -15,37 +14,45 @@ final class ClipInbox: ObservableObject {
                 else { throw StoreError.invalidAudio }
                 let clip = try store.importAudio(audio, source: "Omi pendant", rawDirectory: raw, id: id)
                 DispatchQueue.main.async {
+                    SyncLog(root: store.root).record(.clipSaved, background: UIApplication.shared.applicationState == .background)
                     self.latest = store.wav(clip)
                     self.message = String(format: "Saved %.1f seconds locally. Open Recordings to review.", clip.duration)
                 }
             } catch {
                 DispatchQueue.main.async {
+                    SyncLog(root: store.root).record(.saveFailed, background: UIApplication.shared.applicationState == .background)
+                    self.commitFailures += 1
                     self.message = "Could not import from spool. " + error.localizedDescription
                 }
             }
         }
     }
 
-    func play() {
-        guard let latest else { return }
-        do {
-            player?.stop()
-            player = try ClipPlayback.play(latest)
-        } catch { message = error.localizedDescription }
+    func waitForCommits() async {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
     }
-
-    func stop() { player?.stop() }
 }
 
 @MainActor
 final class PendantConnection: ObservableObject {
     let inbox: ClipInbox
     let bridge: OmiBridge
+    var importFailures: Int { bridge.renderFailures + inbox.commitFailures }
+
+    func waitForImports() async {
+        await bridge.waitForRendering()
+        await inbox.waitForCommits()
+    }
 
     init(store: RecordingStore) {
         let inbox = ClipInbox()
         self.inbox = inbox
-        bridge = OmiBridge(spool: URL.applicationSupportDirectory.appendingPathComponent("Pendant", isDirectory: true)) {
+        bridge = OmiBridge(spool: URL.applicationSupportDirectory.appendingPathComponent("Pendant", isDirectory: true),
+                           library: store) {
             inbox.receive($0, $1, store: store)
         }
     }
@@ -89,7 +96,7 @@ struct ConnectPendant: View {
                 Section {
                     Button("Skip", action: skip).frame(maxWidth: .infinity)
                 } footer: {
-                    Text("You can manage your pendant later in Recordings → … → Pendant.")
+                    Text("Tap the pendant icon in the top bar to manage it later.")
                 }
             }
             .navigationTitle("Connect pendant")
@@ -107,11 +114,16 @@ struct PendantView: View {
     private struct Controls: View {
         @ObservedObject var inbox: ClipInbox
         @ObservedObject var bridge: OmiBridge
+        @EnvironmentObject private var recorder: PhoneRecorder
+        @StateObject private var playback = RangePlayback()
         @State private var confirming = false
         @State private var consent = false
         @State private var confirmingAutomatic = false
+        @State private var confirmingRelease = false
+        @AppStorage("pendant.tapWindowTenths") private var tapWindowTenths = 20
 
         var body: some View {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     Label(bridge.status, systemImage: bridge.connected ? "link" : "antenna.radiowaves.left.and.right")
@@ -120,13 +132,24 @@ struct PendantView: View {
                     if bridge.connected {
                         LabeledContent("Charging", value: bridge.charging.map { $0 ? "Yes" : "No" } ?? "Unavailable")
                         LabeledContent("Microphone", value: bridge.mutePending ? "Checking…" :
-                                       bridge.muted.map { $0 ? "Muted" : "Unmuted" } ?? "Unavailable")
+                                       bridge.muted.map { $0 ? "Muted" : "On" } ?? "Unavailable")
                         if let error = bridge.muteError { Text(error).foregroundStyle(.orange) }
-                        Text("Mute is saved on the pendant. It stops new audio capture even while disconnected.")
+                        Text("The pendant stays muted when disconnected. Previously recorded audio can still import.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if !bridge.storage.isEmpty { Text(bridge.storage).monospacedDigit() }
-                    if !bridge.warning.isEmpty { Text(bridge.warning).foregroundStyle(.orange) }
+                    Stepper(value: $tapWindowTenths, in: 5...30) {
+                        LabeledContent("Response window") {
+                            Text("\(Double(tapWindowTenths) / 10, specifier: "%.1f") s").monospacedDigit()
+                        }
+                    }
+                    Text("Tap again within this time after the last buzz to advance a stage.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    #if DEBUG
+                    if bridge.canTestFullAlert {
+                        Button("Test full storage alert", systemImage: "waveform") { bridge.testFullStorageAlert() }
+                    }
+                    #endif
                     if bridge.connected || bridge.waiting {
                         Button("Disconnect") { bridge.disconnect() }
                     } else if bridge.remembered != nil {
@@ -142,8 +165,9 @@ struct PendantView: View {
                             }
                         }
                     }
-                    if bridge.remembered != nil && !bridge.capturing && !bridge.draining {
+                    if bridge.remembered != nil {
                         Button("Forget pendant", role: .destructive) { bridge.forget() }
+                            .disabled(bridge.capturing || (bridge.draining && !bridge.automatic))
                     }
                 } footer: {
                     Text("Reconnects automatically. Disconnect pauses it until you tap Reconnect. The pendant can keep recording independently.")
@@ -161,9 +185,12 @@ struct PendantView: View {
                         if bridge.automatic {
                             Button("Check for new audio") { bridge.syncNow() }
                                 .disabled(!bridge.connected || bridge.draining)
+                            ReleaseControl(enabled: bridge.releaseBackedUp, blocker: bridge.releaseBlocker,
+                                           status: bridge.releaseStatus, confirming: $confirmingRelease,
+                                           change: bridge.setReleaseBackedUp)
                         }
                     } footer: {
-                        Text("Imports new recordings while connected. Existing history stays on the pendant. Disconnect or forget to turn this off.")
+                        Text("Automatic import copies new recordings. Freeing space also imports older audio and removes verified backups from the pendant. Disconnect or forget to turn both off.")
                     }
                 }
                 if bridge.connected && !bridge.automatic {
@@ -173,11 +200,11 @@ struct PendantView: View {
                         } else {
                             Toggle("Everyone has agreed to recording", isOn: $consent)
                             Button("Start disposable test", systemImage: "waveform.badge.plus") {
-                                inbox.stop()
+                                playback.stop()
                                 bridge.startTest()
                             }.disabled(!consent)
                             if bridge.testPassed {
-                                Button("Start live capture") { inbox.stop(); bridge.startCapture() }.disabled(!consent)
+                                Button("Start live capture") { playback.stop(); bridge.startCapture() }.disabled(!consent)
                                 Button("Transfer offline history…") { confirming = true }.disabled(!consent)
                             }
                         }
@@ -188,16 +215,31 @@ struct PendantView: View {
                 if let message = inbox.message {
                     Section("Local copy") {
                         Text(message)
-                        if inbox.latest != nil {
-                            Button("Play latest clip") { inbox.play() }
-                            Button("Stop playback") { inbox.stop() }
+                        if let latest = inbox.latest {
+                            Button(playback.playing ? "Stop playback" : "Play latest clip",
+                                   systemImage: playback.playing ? "stop.fill" : "play.fill") {
+                                // A newer clip can arrive while the previous one is playing.
+                                playback.toggle(url: playback.activeURL ?? latest)
+                            }
+                            .disabled(recorder.state != .idle || bridge.capturing)
                         }
+                        if let issue = playback.issue { Text(issue).foregroundStyle(.orange) }
                     }
                 }
             }
+            .onChange(of: confirmingRelease) { _, pending in
+                guard pending else { return }
+                withAnimation { proxy.scrollTo("release.confirmation", anchor: .bottom) }
+            }
+            }
             .navigationTitle("Pendant")
-            .onChange(of: bridge.connected) { consent = false }
-            .onDisappear { inbox.stop() }
+            .onChange(of: bridge.connected) {
+                consent = false
+                confirmingRelease = false
+            }
+            .onChange(of: bridge.automatic) { confirmingRelease = false }
+            .onChange(of: recorder.state) { if recorder.state != .idle { playback.stop() } }
+            .onDisappear { playback.stop() }
             .confirmationDialog("Import new recordings automatically?", isPresented: $confirmingAutomatic,
                                 titleVisibility: .visible) {
                 Button("Everyone agrees · start automatic import") { bridge.setAutomatic(true) }
@@ -206,12 +248,53 @@ struct PendantView: View {
             }
             .confirmationDialog("Release saved history from the pendant?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("I verified the clip · transfer history", role: .destructive) {
-                    inbox.stop()
+                    playback.stop()
                     bridge.drain()
                 }
             } message: {
                 Text("This includes existing offline conversations. Only proceed with permission for all of them. Verified local saves free space on the pendant before iCloud sync.")
             }
+        }
+    }
+}
+
+struct ReleaseControl: View {
+    let enabled: Bool
+    let blocker: String?
+    let status: String
+    @Binding var confirming: Bool
+    let change: (Bool) -> Void
+
+    var body: some View {
+        Toggle("Free pendant space after iCloud backup", isOn: Binding(
+            get: { enabled },
+            set: { requested in
+                confirming = requested
+                if !requested { change(false) }
+            }
+        ))
+        .disabled(confirming || (!enabled && blocker != nil))
+        if confirming {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("This applies to all existing and future recordings. The iPhone removes audio from the pendant only after checking that the iCloud upload is complete and matches the local copy.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button("Cancel") { confirming = false }
+                    Spacer()
+                    Button("Confirm and free space", role: .destructive) {
+                        confirming = false
+                        change(true)
+                    }
+                    .disabled(blocker != nil)
+                }
+                .buttonStyle(.borderless)
+            }
+            .id("release.confirmation")
+        } else if !enabled, let blocker {
+            Text(blocker).font(.footnote).foregroundStyle(.secondary)
+        } else if !status.isEmpty {
+            Text(status).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

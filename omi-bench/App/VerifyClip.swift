@@ -1,6 +1,37 @@
 #if DEBUG
 import Foundation
 
+// Only an explicit development launch plays the selected test clip. Use the
+// active group's actual source offsets and the same player as the detail view.
+@MainActor
+func verifyPlayback(_ id: UUID, store: RecordingStore) async {
+    let report = URL.documentsDirectory.appendingPathComponent("playback-check.txt")
+    var result = "Playback incomplete"
+    defer { try? result.write(to: report, atomically: true, encoding: .utf8) }
+    do {
+        let item = try Conversation.read(store.readRecording(id), store: store)
+        let groups = try GroupStore(store).activeGroups()
+        guard let source = groups.flatMap(\.draft.segments).first(where: { $0.source.recordingID == id })?.source
+        else { throw StoreError.invalidResult }
+        let excerpt = SourceRange(recordingID: id, runID: source.runID, start: source.start,
+                                  end: min(source.start + 1.5, source.end))
+        let playback = RangePlayback()
+        defer { playback.stop() }
+        let start = ProcessInfo.processInfo.systemUptime
+        playback.play([excerpt], store: store, items: [item])
+        guard playback.playing else { throw StoreError.invalidAudio }
+        while playback.playing && ProcessInfo.processInfo.systemUptime - start < 6 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        guard !playback.playing, elapsed >= excerpt.end - excerpt.start - 0.1 else { throw StoreError.invalidAudio }
+        result = String(format: "Played %.2f s from %.2f s, completed in %.2f s",
+                        excerpt.end - excerpt.start, excerpt.start, elapsed)
+    } catch {
+        result = "Playback failed: " + error.localizedDescription
+    }
+}
+
 /// Reopen only the selected disposable clip. The diagnostic contains no audio or text.
 @MainActor
 func verifyClip(_ id: UUID, store: RecordingStore, bench: Bench) async throws {

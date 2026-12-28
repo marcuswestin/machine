@@ -10,12 +10,50 @@ protocol LocalEngine: Sendable {
 }
 
 @MainActor
+final class ModelProgress: ObservableObject {
+    enum Job: Equatable {
+        case transcription(UUID)
+        case review(Set<UUID>)
+        case summary(UUID)
+    }
+
+    struct Update: Equatable {
+        let job: Job
+        let percent: Int
+    }
+
+    @Published private(set) var update: Update?
+    private var token: UUID?
+
+    func begin(_ job: Job? = nil) -> UUID {
+        let id = UUID()
+        token = id
+        update = job.map { Update(job: $0, percent: 0) }
+        return id
+    }
+
+    func report(_ job: Job, percent: Int, token: UUID) {
+        guard self.token == token else { return }
+        let next = Update(job: job, percent: min(100, max(0, percent)))
+        if update != next { update = next }
+    }
+
+    func finish(_ token: UUID) {
+        guard self.token == token else { return }
+        self.token = nil
+        update = nil
+    }
+}
+
+@MainActor
 final class Bench: ObservableObject {
+    let progress = ModelProgress()
     @Published var locale = "en-US"
     @Published var selected = Set<String>()
     @Published var statuses = [String: String]()
     @Published var work: String?
     @Published var issue: String?
+    private(set) var analysisFailure: String?
     @Published var revision = 0
     private var job: Task<Void, Never>?
     var engines: [any LocalEngine] { [ParakeetEngine(), AppleEngine(locale: locale)] }
@@ -40,6 +78,7 @@ final class Bench: ObservableObject {
             await refresh()
             work = nil
             job = nil
+            revision += 1
         }
     }
 
@@ -66,8 +105,9 @@ final class Bench: ObservableObject {
         settings.set(voices, forKey: key + ".voices")
         settings.set(queue.map(\.name), forKey: key)
         work = "Preparing audio"
+        let token = progress.begin()
         job = Task {
-            defer { work = nil; job = nil; revision += 1 }
+            defer { progress.finish(token); work = nil; job = nil; revision += 1 }
             for (index, engine) in queue.enumerated() {
                 if Task.isCancelled { return }
                 work = "\(index + 1) of \(queue.count) · \(engine.name)"
@@ -88,7 +128,18 @@ final class Bench: ObservableObject {
                 do {
                     let run: Transcript
                     do {
-                        let segments = try await engine.run(store.wav(recording))
+                        let url = store.wav(recording)
+                        let segments: [Segment]
+                        if let parakeet = engine as? ParakeetEngine {
+                            progress.report(.transcription(recording.id), percent: 0, token: token)
+                            segments = try await parakeet.run(url) { [progress] percent in
+                                Task { @MainActor in
+                                    progress.report(.transcription(recording.id), percent: percent, token: token)
+                                }
+                            }
+                        } else {
+                            segments = try await engine.run(url)
+                        }
                         try Task.checkCancellation()
                         let candidate = result(segments, nil)
                         try candidate.validate(for: recording)
@@ -98,6 +149,9 @@ final class Bench: ObservableObject {
                         run = result([], error.localizedDescription)
                     }
                     try await Task.detached { try store.save(run) }.value
+                    if engine is ParakeetEngine && run.failure == nil {
+                        progress.report(.transcription(recording.id), percent: 100, token: token)
+                    }
                     settings.set(queue.dropFirst(index + 1).map(\.name), forKey: key)
                     revision += 1
                 } catch { issue = error.localizedDescription; return }
@@ -105,20 +159,57 @@ final class Bench: ObservableObject {
         }
     }
 
-    func waitForJob() async { await job?.value }
+    @discardableResult
+    func waitForJob() async -> Bool {
+        guard let job else { return false }
+        await job.value
+        return job.isCancelled
+    }
 
-    func analyze(_ run: Transcript, store: RecordingStore) {
+    func refine(_ speakers: JointSpeakers, spans: [TimelineSpan], items: [Conversation],
+                store: RecordingStore, force: Bool, rebuild: Bool = false,
+                shouldYield: @escaping @Sendable () async -> Bool) {
         guard job == nil else { return }
+        work = rebuild ? "Rebuilding groups" : "Checking speakers across recordings"
+        issue = nil
+        let token = progress.begin()
+        job = Task {
+            defer { progress.finish(token); work = nil; job = nil }
+            do {
+                _ = try await speakers.refine(spans, items: items, store: store, force: force, rebuild: rebuild,
+                                              progress: { [progress] ids, percent in
+                                                  Task { @MainActor in
+                                                      progress.report(.review(ids), percent: percent, token: token)
+                                                  }
+                                              },
+                                              shouldYield: shouldYield)
+            } catch {
+                if !Task.isCancelled { issue = "Speaker review unavailable. " + error.localizedDescription }
+            }
+        }
+    }
+
+    func analyze(_ group: SavedGroup, store: RecordingStore) {
+        guard job == nil else { return }
+        analysisFailure = nil
         issue = nil
         work = "Summarizing on this iPhone"
+        let token = progress.begin(.summary(group.revision))
         job = Task {
-            defer { work = nil; job = nil; revision += 1 }
+            defer { progress.finish(token); work = nil; job = nil }
             do {
-                let insights = try await LocalAnalysis.analyze(run)
+                let insights = try await LocalAnalysis.analyze(group.draft) { [progress] percent in
+                    Task { @MainActor in
+                        progress.report(.summary(group.revision), percent: percent, token: token)
+                    }
+                }
                 try Task.checkCancellation()
-                try await Task.detached { try store.saveInsights(insights, for: run) }.value
+                try await Task.detached { try GroupStore(store).save(insights, for: group) }.value
             } catch {
-                if !Task.isCancelled { issue = "Analysis unavailable. " + error.localizedDescription }
+                if !Task.isCancelled {
+                    analysisFailure = error.localizedDescription
+                    issue = "Analysis unavailable. " + error.localizedDescription
+                }
             }
         }
     }
@@ -137,8 +228,10 @@ final class Bench: ObservableObject {
 }
 
 struct ModelsView: View {
+    @ObservedObject var processing: Processing
     @ObservedObject var bench: Bench
     @AppStorage("autoSince") private var since = 0.0
+    @AppStorage("backfillThrough") private var backfill = 0.0
 
     var body: some View {
         List {
@@ -155,8 +248,17 @@ struct ModelsView: View {
                 Toggle("Transcribe new pendant clips", isOn: Binding(get: { since > 0 }, set: {
                     since = $0 ? Date().timeIntervalSince1970 : 0
                 })).disabled(since == 0 && bench.statuses[ParakeetEngine().name] != "Installed")
+                if backfill > 0 {
+                    Button("Stop library transcription") { backfill = 0 }
+                } else {
+                    Button("Transcribe saved recordings") { backfill = Date().timeIntervalSince1970 }
+                        .disabled(bench.statuses[ParakeetEngine().name] != "Installed")
+                }
+                Button("Rebuild conversations and monologues") {
+                    Task { await processing.rebuildGroups() }
+                }.disabled(bench.work != nil || processing.archive.spans.isEmpty || !JointSpeakers.installed)
             } footer: {
-                Text("Uses installed Parakeet and speaker detection for clips saved after enabling. Summaries run locally when available.")
+                Text("Rebuilding checks the original audio again and reuses saved transcripts. Changed groups get new summaries on this iPhone.")
             }
             Section("Local engines") {
                 ForEach(bench.engines, id: \.name) { engine in
