@@ -527,6 +527,7 @@ struct Library: View {
         Group {
             switch destination {
             case .status: ProcessingStatus(processing: processing)
+            case .mac: MacStatusView(processing: processing)
             case .pendant: PendantView(connection: pendant)
             case .models: ModelsView(processing: processing, bench: bench)
             case .voices: Voices()

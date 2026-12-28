@@ -175,6 +175,23 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(try store.results(clip), [run])
     }
 
+    func testPhonePullsCompletedMacRunWithoutBlockingPublication() async throws {
+        let clip = try store.importAudio(audio, source: "Fixture")
+        try store.selectFolder(root)
+        _ = try store.publish(clip)
+        let job = try XCTUnwrap(store.remoteJobs(in: root.appendingPathComponent("Omi Recordings")).first)
+        let run = Transcript(recording: clip, engine: "Mac", version: "1", elapsed: 1,
+                             segments: [Segment(start: 0, end: 1, speaker: nil, text: "Mac ready")])
+        try store.publishRemote(run, for: clip, in: job.folder)
+
+        let queue = PublicationQueue()
+        let imported = try await queue.pullRemoteRuns(store, recordings: [clip], limit: 1)
+        XCTAssertEqual(imported, 1)
+        XCTAssertEqual(try store.results(clip), [run])
+        let repeated = try await queue.pullRemoteRuns(store, recordings: [clip], limit: 1)
+        XCTAssertEqual(repeated, 0)
+    }
+
     func testAutomaticCopiesResumeAndStop() async throws {
         let clip = try store.importAudio(audio, source: "User test")
         let synthetic = try store.importAudio(audio, source: "Synthetic · solo")

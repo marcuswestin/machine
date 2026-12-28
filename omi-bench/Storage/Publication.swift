@@ -25,6 +25,35 @@ actor PublicationQueue {
         return states
     }
 
+    /// Imports a bounded set of completed Mac transcription runs from the
+    /// shared folder. Missing or still-downloading remote folders are skipped
+    /// so this pass never delays the phone's outgoing publication queue.
+    @discardableResult
+    func pullRemoteRuns(_ store: RecordingStore, recordings: [Recording], limit: Int = 24) throws -> Int {
+        guard limit > 0, store.selectedFolderName != nil else { return 0 }
+        let candidates = recordings
+            .filter { !$0.source.hasPrefix("Synthetic · ") }
+            .sorted { $0.created > $1.created }
+            .prefix(limit)
+        var imported = 0
+        try store.withFolder(create: false) { folder in
+            for clip in candidates {
+                try Task.checkCancellation()
+                do {
+                    let remote = folder.appendingPathComponent(try store.relativePath(clip), isDirectory: true)
+                    guard FileManager.default.fileExists(atPath: remote.path) else { continue }
+                    imported += try store.importRemoteRuns(clip, from: remote)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // iCloud can expose a partial directory or an offloaded
+                    // file during the same scan. Leave it for the next pass.
+                }
+            }
+        }
+        return imported
+    }
+
     // Resume an interrupted sweep after the last examined recording. Looking
     // up IDs first keeps a corrupt clip from blocking every later handoff.
     struct Handoff {

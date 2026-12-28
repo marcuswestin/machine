@@ -6,7 +6,6 @@ struct MacMenuView: View {
     var inMenu = false
     @Environment(\.openWindow) private var openWindow
     @State private var showingFolder = false
-    @State private var showCode = false
     @State private var nearbyPhone = false
 
     var body: some View {
@@ -77,19 +76,9 @@ struct MacMenuView: View {
     }
 
     private var pairingCode: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button(showCode ? "Hide code" : "Show code") { showCode.toggle() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.teal)
-                Button("Copy code") { NSPasteboard.general.setString(worker.pairingSecret, forType: .string) }
-            }
-            if showCode {
-                Text(worker.pairingSecret)
-                    .textSelection(.enabled)
-                    .font(.system(.body, design: .monospaced))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+        Text(worker.pairingCode.prefix(3) + " " + worker.pairingCode.suffix(3))
+            .font(.system(size: 36, weight: .semibold, design: .monospaced))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity)
     }
 }

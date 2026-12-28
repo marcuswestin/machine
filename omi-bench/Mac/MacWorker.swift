@@ -32,7 +32,8 @@ final class MacWorker: ObservableObject {
     @Published private(set) var processed = 0
     @Published private(set) var pending = 0
     @Published private(set) var modelStatus = "Checking model…"
-    @Published private(set) var pairingSecret: String
+    private let pairingSecret: String
+    let pairingCode = String(format: "%06d", Int.random(in: 0...999999))
     @Published private(set) var paired = UserDefaults.standard.bool(forKey: "MacLink.paired")
     @Published private(set) var activities: [Activity]
     @Published var folder: URL?
@@ -125,7 +126,7 @@ final class MacWorker: ObservableObject {
 
     private func startLink() {
         do {
-            let server = try MacLinkServer(secret: pairingSecret, pairingChanged: { [weak self] paired in
+            let server = try MacLinkServer(secret: pairingSecret, setupCode: pairingCode, pairingChanged: { [weak self] paired in
                 await self?.setPaired(paired)
             }) { [weak self] url, recording in
                 guard let self else { throw CancellationError() }

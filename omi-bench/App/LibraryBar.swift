@@ -8,6 +8,7 @@ extension LibraryPage {
         case .pendant: "Pendant"
         case .models: "Models"
         case .voices: "Remembered voices"
+        case .mac: "Mac"
         }
     }
 }
@@ -24,6 +25,7 @@ extension EnvironmentValues {
 }
 
 struct LibraryToolbar: ToolbarContent {
+    @EnvironmentObject private var processing: Processing
     @Environment(\.libraryActions) private var actions
     @AppStorage(PendantPulsePattern.durationModeKey) private var durationMode = false
     let back: () -> Void
@@ -60,6 +62,18 @@ struct LibraryToolbar: ToolbarContent {
             .accessibilityValue(durationMode ? "100, 300 or 500 milliseconds" : "One, two or three short buzzes")
             .accessibilityHint("Switch between buzz duration and count.")
             PendantButton { actions?.open(.pendant) }
+            Button { actions?.open(.mac) } label: {
+                Image(systemName: processing.paired
+                      ? "laptopcomputer"
+                      : "laptopcomputer.trianglebadge.exclamationmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(processing.paired ? Color.teal : Color.orange)
+                    .frame(width: 28, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("library.mac")
+            .accessibilityLabel("Mac")
+            .accessibilityValue(processing.paired ? processing.macStatus : "Pairing required")
             PendantMicButton()
         }
     }
@@ -83,6 +97,58 @@ struct LibraryToolbar: ToolbarContent {
                 .contentShape(Rectangle())
         }
         .accessibilityIdentifier("library.menu")
+    }
+}
+
+struct MacStatusView: View {
+    @ObservedObject var processing: Processing
+
+    private var connectionLabel: String {
+        guard processing.paired else { return "Pairing required" }
+        if let reachable = processing.macReachable {
+            return reachable ? "Connected" : "Unavailable"
+        }
+        return processing.macStatus
+    }
+
+    var body: some View {
+        List {
+            Section("Connection") {
+                Label(connectionLabel,
+                      systemImage: processing.paired
+                        ? (processing.macReachable == false ? "laptopcomputer.trianglebadge.exclamationmark" : "laptopcomputer")
+                        : "laptopcomputer.trianglebadge.exclamationmark")
+                    .foregroundStyle(processing.paired && processing.macReachable != false ? .teal : .orange)
+                if processing.paired {
+                    LabeledContent("Status", value: processing.macStatus)
+                    Button("Disconnect Mac", role: .destructive) {
+                        processing.pairMac(nil)
+                    }
+                } else {
+                    MacPairingControls(processing: processing)
+                }
+            }
+
+            Section("Current work") {
+                if let work = processing.bench.work, work == "Transcribing on Mac" {
+                    Label(work, systemImage: "waveform")
+                } else {
+                    Label("No active Mac job", systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
+                }
+                if let last = processing.lastMacJob {
+                    LabeledContent("Last Mac job", value: last.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+
+            Section("Completed work") {
+                LabeledContent("Mac transcriptions", value: processing.macJobsCompleted.formatted())
+                LabeledContent("iCloud results imported", value: processing.cloudRunsImported.formatted())
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Mac")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

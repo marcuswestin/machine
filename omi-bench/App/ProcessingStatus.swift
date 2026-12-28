@@ -3,7 +3,6 @@ import SwiftUI
 struct MacPairingControls: View {
     @ObservedObject var processing: Processing
     @State private var pairingCode = ""
-    @State private var invalidCode = false
 
     var body: some View {
         if processing.paired {
@@ -12,21 +11,83 @@ struct MacPairingControls: View {
         } else {
             Label("Pair your Mac", systemImage: "laptopcomputer")
                 .font(.headline).foregroundStyle(.teal)
-            Text("Open Omi Bench on your Mac and choose Show code or Copy code. Use the same Wi-Fi on both devices.")
+            Text("Enter the six digits shown in Omi Bench on your Mac. Use the same Wi-Fi on both devices.")
                 .font(.subheadline)
-            SecureField("Pairing code", text: $pairingCode)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .disabled(processing.pairing)
+            pairingSlots
+            keypad
             Button("Pair Mac") {
-                let code = UUID(uuidString: pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
-                invalidCode = code == nil
-                if let code { processing.pairMac(code.uuidString) }
-            }.disabled(pairingCode.isEmpty || processing.pairing)
+                processing.pairMac(pairingCode)
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
+            .disabled(pairingCode.count != 6 || processing.pairing)
             if processing.pairing { ProgressView("Checking connection…") }
-            if invalidCode { Text("Enter the full pairing code.").foregroundStyle(.orange) }
-            else if let issue = processing.pairingIssue { Text(issue).foregroundStyle(.orange) }
+            if let issue = processing.pairingIssue { Text(issue).foregroundStyle(.orange) }
         }
+    }
+
+    private var pairingSlots: some View {
+        HStack(spacing: 10) {
+            slotGroup(0..<3)
+            Spacer(minLength: 18)
+            slotGroup(3..<6)
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Pairing code, \(pairingCode.count) of 6 digits entered")
+    }
+
+    private func slotGroup(_ range: Range<Int>) -> some View {
+        HStack(spacing: 10) {
+            ForEach(range, id: \.self) { index in
+                VStack(spacing: 4) {
+                    Text(index < pairingCode.count
+                         ? String(pairingCode[pairingCode.index(pairingCode.startIndex, offsetBy: index)])
+                         : " ")
+                        .font(.title2.monospacedDigit().weight(.semibold))
+                        .frame(width: 28, height: 32)
+                    Rectangle()
+                        .frame(width: 28, height: 2)
+                        .foregroundStyle(index < pairingCode.count ? .teal : .secondary.opacity(0.45))
+                }
+            }
+        }
+    }
+
+    private var keypad: some View {
+        VStack(spacing: 8) {
+            ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { digit in
+                        key(String(digit), accessibility: "Enter \(digit)")
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                Color.clear.frame(width: 54, height: 42)
+                key("0", accessibility: "Enter 0")
+                Button { if !pairingCode.isEmpty { pairingCode.removeLast() } } label: {
+                    Image(systemName: "delete.left")
+                        .frame(width: 54, height: 42)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Delete last digit")
+            }
+        }
+        .disabled(processing.pairing)
+    }
+
+    private func key(_ digit: String, accessibility: String) -> some View {
+        Button {
+            guard pairingCode.count < 6 else { return }
+            pairingCode.append(digit)
+        } label: {
+            Text(digit)
+                .font(.title3.monospacedDigit().weight(.medium))
+                .frame(width: 54, height: 42)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel(accessibility)
     }
 }
 

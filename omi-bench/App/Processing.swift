@@ -54,6 +54,12 @@ final class Processing: ObservableObject {
     private var refreshPending = false
     private var foreground = false
     @Published private(set) var macStatus = "Waiting for work"
+    @Published private(set) var macReachable: Bool?
+    @Published private(set) var macJobsCompleted = 0
+    @Published private(set) var cloudRunsImported = 0
+    @Published private(set) var lastMacJob: Date?
+    private var cloudIntake: Task<Void, Never>?
+    private var cloudOffset = 0
     private var macCode = UserDefaults.standard.string(forKey: "MacLink.secret")
     @Published private(set) var pairing = false
     @Published private(set) var pairingIssue: String?
@@ -68,11 +74,12 @@ final class Processing: ObservableObject {
             Task {
                 defer { pairing = false }
                 do {
-                    try await MacLinkClient(secret: code).pair()
-                    macCode = code
-                    UserDefaults.standard.set(code, forKey: "MacLink.secret")
+                    let secret = try await MacLinkClient.enroll(code: code)
+                    macCode = secret
+                    UserDefaults.standard.set(secret, forKey: "MacLink.secret")
                     nextMacAttempt = .distantPast
                     macStatus = "Paired over Wi-Fi"
+                    macReachable = true
                     requestRefresh()
                 } catch {
                     pairingIssue = "Couldn’t reach this Mac. Check the code, Wi-Fi and Local Network access, then try again."
@@ -85,6 +92,7 @@ final class Processing: ObservableObject {
             Task { try? await MacLinkClient(secret: macCode).pair(disconnect: true) }
         }
         macCode = nil
+        macReachable = nil
         UserDefaults.standard.removeObject(forKey: "MacLink.secret")
         nextMacAttempt = .distantPast
         macStatus = "Waiting for work"
@@ -243,6 +251,14 @@ final class Processing: ObservableObject {
         #endif
         if phase == .active {
             foreground = true
+            if cloudIntake == nil {
+                cloudIntake = Task { [weak self] in
+                    while !Task.isCancelled {
+                        await self?.pullCloudRuns()
+                        try? await Task.sleep(for: .seconds(15))
+                    }
+                }
+            }
             pendant.bridge.setForeground(true)
             logSync(.foreground)
             // Request work before the scene can be suspended during the
@@ -261,6 +277,8 @@ final class Processing: ObservableObject {
         } else if phase == .background {
             let handoff = foreground && backgroundTask == nil && pendant.bridge.startHandoff(maxSeconds: 12)
             foreground = false
+            cloudIntake?.cancel()
+            cloudIntake = nil
             pendant.bridge.setForeground(false)
             logSync(.background)
             if handoff { finishImport(handoff: true) }
@@ -748,6 +766,24 @@ final class Processing: ObservableObject {
         await process()
     }
 
+    private func pullCloudRuns() async {
+        guard libraryLoaded, store.selectedFolderName != nil else { return }
+        let candidates = archive.items.filter { $0.runs.isEmpty && !$0.clip.source.hasPrefix("Synthetic · ") }
+        guard !candidates.isEmpty else { return }
+        // Keep checking the newest audio while also making progress through
+        // the older recordings the Mac may have processed while offline.
+        let recent = candidates.prefix(12)
+        let older = candidates.dropFirst(12)
+        if cloudOffset >= older.count { cloudOffset = 0 }
+        let batch = older.dropFirst(cloudOffset).prefix(36)
+        cloudOffset += batch.count
+        let clips = (recent + batch).map(\.clip)
+        if let count = try? await PublicationQueue.shared.pullRemoteRuns(store, recordings: clips, limit: clips.count),
+           count > 0 {
+            cloudRunsImported += count
+        }
+    }
+
     private func runNext() async -> Bool {
         // A tap takes the next available model slot, without interrupting a
         // transcription that is already running or reloading the library.
@@ -787,6 +823,11 @@ final class Processing: ObservableObject {
                 bench.sendToMac(item.clip, store: store, client: client) { [weak self] success in
                     guard let self, self.macCode == code else { return }
                     self.macStatus = success ? "Last job completed" : "Unavailable · using iPhone"
+                    self.macReachable = success
+                    if success {
+                        self.macJobsCompleted += 1
+                        self.lastMacJob = Date()
+                    }
                     if !success { self.nextMacAttempt = Date().addingTimeInterval(30) }
                 }
                 let cancelled = await waitForJob("Mac transcription")
