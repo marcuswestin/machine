@@ -19,7 +19,6 @@ struct OmiBenchApp: App {
 
 struct PendantMicButton: View {
     @EnvironmentObject private var bridge: OmiBridge
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var active: Bool { bridge.connected && bridge.muted == false }
     private var state: String {
@@ -33,22 +32,19 @@ struct PendantMicButton: View {
         Button {
             bridge.toggleMute()
         } label: {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active || reduceMotion)) { context in
-                let pulse = active && !reduceMotion ? (1 + cos(context.date.timeIntervalSinceReferenceDate * .pi / 1.7)) / 2 : 0
-                let tint = active ? Color(red: 0.80 + 0.20 * pulse, green: 0.05 + 0.18 * pulse, blue: 0.12) : .gray
-                ZStack {
-                    if bridge.mutePending {
-                        ProgressView().tint(tint)
-                    } else {
-                        Image(systemName: !bridge.connected || bridge.muted == nil
-                              ? "questionmark.circle" : active ? "mic.fill" : "mic.slash.fill")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(tint)
-                    }
+            let tint: Color = active ? .blue : .gray
+            ZStack {
+                if bridge.mutePending {
+                    ProgressView().tint(tint)
+                } else {
+                    Image(systemName: !bridge.connected || bridge.muted == nil
+                          ? "questionmark.circle" : active ? "mic.fill" : "mic.slash.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(tint)
                 }
-                .offset(x: -8)
-                .frame(width: 24, height: 36)
             }
+            .offset(x: -8)
+            .frame(width: 24, height: 36)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
