@@ -53,7 +53,9 @@ final class Processing: ObservableObject {
     }
     private var refreshPending = false
     private var foreground = false
-    @Published private(set) var macStatus = "Waiting for work"
+    @Published private(set) var macStatus = "Checking connection"
+    @Published private(set) var macWorker: MacWorkerStatus?
+    @Published private(set) var macTotalProcessed = UserDefaults.standard.integer(forKey: "MacLink.totalProcessed")
     @Published private(set) var macReachable: Bool?
     @Published private(set) var cloudRunsImported = UserDefaults.standard.integer(forKey: "MacLink.cloudRuns")
     @Published private(set) var lastMacJob = UserDefaults.standard.object(forKey: "MacLink.lastJob") as? Date
@@ -68,6 +70,22 @@ final class Processing: ObservableObject {
 
     func clearPairingIssue() {
         pairingIssue = nil
+    }
+
+    func checkMac() async {
+        guard let code = macCode, let client = try? MacLinkClient(secret: code) else { return }
+        let status = try? await client.workerStatus()
+        guard !Task.isCancelled, macCode == code else { return }
+        macReachable = status != nil
+        macWorker = status
+        if let status {
+            macStatus = "Connected over Wi-Fi"
+            macTotalProcessed = status.processed
+            UserDefaults.standard.set(status.processed, forKey: "MacLink.totalProcessed")
+            nextMacAttempt = .distantPast
+        } else {
+            macStatus = "Mac unavailable"
+        }
     }
 
     func pairMac(_ code: String?) {
@@ -97,9 +115,10 @@ final class Processing: ObservableObject {
         }
         macCode = nil
         macReachable = nil
+        macWorker = nil
         UserDefaults.standard.removeObject(forKey: "MacLink.secret")
         nextMacAttempt = .distantPast
-        macStatus = "Waiting for work"
+        macStatus = "Pairing required"
         requestRefresh()
     }
     private var backgroundTask: BGTask?
@@ -720,16 +739,19 @@ final class Processing: ObservableObject {
         refreshPending = true
         guard allowed, refreshTask == nil else { return }
         refreshTask = Task {
-            defer { refreshTask = nil }
-            while refreshPending && allowed {
-                refreshPending = false
-                do { try await refresh() }
-                catch {
-                    reloadAll = true
-                    bench.issue = error.localizedDescription
-                    return
-                }
-                if processor == nil { processor = Task { await drain() } }
+            refreshPending = false
+            do { try await refresh() }
+            catch {
+                refreshTask = nil
+                reloadAll = true
+                bench.issue = error.localizedDescription
+                return
+            }
+            refreshTask = nil
+            if processor == nil { processor = Task { await drain() } }
+            if refreshPending && allowed {
+                // Give the processor a scheduling turn even during continuous imports.
+                requestRefresh()
             }
         }
     }
@@ -737,7 +759,7 @@ final class Processing: ObservableObject {
     private func drain() async {
         defer { processor = nil }
         while allowed {
-            if let refreshTask {
+            if let refreshTask, !libraryLoaded || reloadAll {
                 await refreshTask.value
                 continue
             }
@@ -830,6 +852,7 @@ final class Processing: ObservableObject {
                     self.macStatus = success ? "Last job completed" : "Unavailable · using iPhone"
                     self.macReachable = success
                     if success {
+                        self.attempted.insert(item.id)
                         self.macJobsCompleted += 1
                         self.lastMacJob = Date()
                         UserDefaults.standard.set(self.macJobsCompleted, forKey: "MacLink.directRuns")
@@ -849,7 +872,7 @@ final class Processing: ObservableObject {
             let generation = snapshot
             let status = await engine.status()
             guard allowed, bench.work == nil else { return false }
-            guard generation == snapshot, refreshTask == nil, !reloadAll, !pendingIDs.contains(item.id),
+            guard generation == snapshot, !reloadAll, !pendingIDs.contains(item.id),
                   automatic == since, through == backfill else { return true }
             bench.statuses[engine.name] = status
             if status == "Installed" {

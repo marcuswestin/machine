@@ -90,6 +90,7 @@ struct LibraryToolbar: ToolbarContent {
 struct MacStatusView: View {
     @ObservedObject var processing: Processing
     @Binding var pairingPrompt: Bool
+    @EnvironmentObject private var bench: Bench
 
     private var connectionLabel: String {
         guard processing.paired else { return "Pairing required" }
@@ -108,7 +109,6 @@ struct MacStatusView: View {
                         : "laptopcomputer.trianglebadge.exclamationmark")
                     .foregroundStyle(processing.paired && processing.macReachable != false ? .teal : .orange)
                 if processing.paired {
-                    LabeledContent("Status", value: processing.macStatus)
                     Button("Disconnect Mac", role: .destructive) {
                         processing.pairMac(nil)
                     }
@@ -118,18 +118,20 @@ struct MacStatusView: View {
             }
 
             Section("Current work") {
-                if let work = processing.bench.work, work == "Transcribing on Mac" {
-                    Label(work, systemImage: "waveform")
-                } else {
-                    Label("No active Mac job", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
+                if let worker = processing.macWorker {
+                    LabeledContent("Mac", value: worker.activity)
+                    LabeledContent("Waiting in iCloud", value: worker.pending.formatted())
                 }
+                LabeledContent("Direct transfer", value: bench.work == "Transcribing on Mac" ? "In progress" : "Idle")
                 if let last = processing.lastMacJob {
                     LabeledContent("Last Mac job", value: last.formatted(date: .abbreviated, time: .shortened))
                 }
             }
 
             Section("Completed work") {
+                if processing.macTotalProcessed > 0 {
+                    LabeledContent("Processed by Mac", value: processing.macTotalProcessed.formatted())
+                }
                 LabeledContent("Mac results on this iPhone", value: (processing.macJobsCompleted + processing.cloudRunsImported).formatted())
                 LabeledContent("Received over Wi-Fi", value: processing.macJobsCompleted.formatted())
                 LabeledContent("Imported from iCloud", value: processing.cloudRunsImported.formatted())
@@ -138,6 +140,12 @@ struct MacStatusView: View {
         .listStyle(.plain)
         .navigationTitle("Mac")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: processing.paired) {
+            while !Task.isCancelled && processing.paired {
+                await processing.checkMac()
+                try? await Task.sleep(for: .seconds(8))
+            }
+        }
     }
 }
 

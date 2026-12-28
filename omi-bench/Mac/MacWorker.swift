@@ -30,6 +30,7 @@ final class MacWorker: ObservableObject {
     @Published private(set) var state = "Starting"
     @Published private(set) var detail = ""
     @Published private(set) var processed = 0
+    private var totalProcessed = UserDefaults.standard.integer(forKey: "MacWorker.totalProcessed")
     @Published private(set) var pending = 0
     @Published private(set) var modelStatus = "Checking model…"
     private let pairingSecret: String
@@ -137,6 +138,8 @@ final class MacWorker: ObservableObject {
         do {
             let server = try MacLinkServer(secret: pairingSecret, setupCode: pairingCode, pairingChanged: { [weak self] paired in
                 await self?.setPaired(paired)
+            }, status: { [weak self] challenge in
+                await self?.workerStatus(challenge)
             }) { [weak self] url, recording in
                 guard let self else { throw CancellationError() }
                 return try await self.receive(recording, audio: url)
@@ -145,6 +148,17 @@ final class MacWorker: ObservableObject {
             link = server
             record("Local network listener started")
         } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)"; record("Local network listener failed") }
+    }
+
+    private func workerStatus(_ challenge: UUID) -> MacWorkerStatus? {
+        guard paired else { return nil }
+        return MacWorkerStatus(activity: state, pending: pending, processed: totalProcessed, challenge: challenge)
+    }
+
+    private func completedJob() {
+        processed += 1
+        totalProcessed += 1
+        UserDefaults.standard.set(totalProcessed, forKey: "MacWorker.totalProcessed")
     }
 
     private func setPaired(_ value: Bool) {
@@ -194,7 +208,7 @@ final class MacWorker: ObservableObject {
         do {
             let store = self.store
             try await Task.detached { try store.publishRemote(run, for: job.clip, in: job.folder) }.value
-            processed += 1
+            completedJob()
             detail = "Published to iCloud"
             record(run.failure.map { "\($0) Saved to iCloud" } ?? "iCloud transcription published")
         } catch {
@@ -212,7 +226,7 @@ final class MacWorker: ObservableObject {
         state = "Transcribing from iPhone"
         defer { busy = false; state = "Watching" }
         let run = try await transcribe(recording: clip, audio: audio)
-        processed += 1
+        completedJob()
         detail = "Sent to iPhone"
         record("iPhone handoff completed")
         return run

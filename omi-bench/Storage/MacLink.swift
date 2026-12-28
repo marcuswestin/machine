@@ -9,6 +9,13 @@ public enum MacLinkDiscoveryStatus: Sendable, Equatable {
     case unavailable
 }
 
+public struct MacWorkerStatus: Codable, Sendable {
+    let activity: String
+    let pending: Int
+    let processed: Int
+    let challenge: UUID
+}
+
 public enum MacLinkError: LocalizedError, Sendable, Equatable {
     case invalidSecret
     case unavailable
@@ -73,6 +80,7 @@ enum MacLinkWire {
         let audio: Data
         var challenge: UUID? = nil
         var disconnect: Bool? = nil
+        var status: Bool? = nil
     }
 
     static func key(_ secret: String) throws -> SymmetricKey {
@@ -186,12 +194,14 @@ public final class MacLinkServer: @unchecked Sendable {
     private let serviceName: String
     private let transcribe: @Sendable (URL, Recording) async throws -> Transcript
     private let pairingChanged: @Sendable (Bool) async -> Void
+    private let status: @Sendable (UUID) async -> MacWorkerStatus?
     private let queue = DispatchQueue(label: "com.omi.bench.mac-link")
     private var listener: NWListener?
     private var temporaryFiles = Set<URL>()
     private let temporaryFilesLock = NSLock()
 
     public init(secret: String, setupCode: String? = nil, pairingChanged: @escaping @Sendable (Bool) async -> Void = { _ in },
+                status: @escaping @Sendable (UUID) async -> MacWorkerStatus? = { _ in nil },
                 transcribe: @escaping @Sendable (URL, Recording) async throws -> Transcript) throws {
         self.secret = secret
         self.setupCode = setupCode
@@ -199,6 +209,7 @@ public final class MacLinkServer: @unchecked Sendable {
         serviceName = MacLinkWire.serviceName(secret)
         self.transcribe = transcribe
         self.pairingChanged = pairingChanged
+        self.status = status
     }
 
     public func start(paired: Bool = false) throws {
@@ -264,6 +275,11 @@ public final class MacLinkServer: @unchecked Sendable {
                 }
                 let request = try MacLinkWire.open(data, as: MacLinkWire.Request.self, key: key)
                 if let challenge = request.challenge, request.recording == nil, request.audio.isEmpty {
+                    if request.status == true {
+                        guard let result = await status(challenge) else { throw MacLinkError.unavailable }
+                        try await reply(result, on: connection)
+                        return
+                    }
                     await pairingChanged(request.disconnect != true)
                     try await reply(challenge, on: connection)
                     return
@@ -345,6 +361,15 @@ public final class MacLinkClient: @unchecked Sendable {
             throw MacLinkError.invalidMessage
         }
         return result.secret
+    }
+
+    func workerStatus() async throws -> MacWorkerStatus {
+        let challenge = UUID()
+        let request = MacLinkWire.Request(recording: nil, audio: Data(), challenge: challenge, status: true)
+        let reply = try await send(request, timeout: .seconds(3))
+        let status = try MacLinkWire.open(reply, as: MacWorkerStatus.self, key: key)
+        guard status.challenge == challenge else { throw MacLinkError.invalidMessage }
+        return status
     }
 
     public func pair(disconnect: Bool = false) async throws {
