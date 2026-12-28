@@ -34,6 +34,77 @@ final class BLETests: XCTestCase {
         return try Spool(root)
     }
 
+    func testSingleTapRequiresExactlyTwoLittleEndianWords() {
+        let tap = Data([1, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertTrue(PendantButtonEvent.isSingleTap(tap))
+        XCTAssertFalse(PendantButtonEvent.isDoubleTap(tap))
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([4, 0, 0, 0, 0, 0, 0, 0]))) // Press
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([5, 0, 0, 0, 0, 0, 0, 0]))) // Release
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([2, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0])))
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(tap.dropLast()))
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(tap + Data([0, 0, 0, 0])))
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([0, 0, 0, 1, 0, 0, 0, 0])))
+        XCTAssertFalse(PendantButtonEvent.isSingleTap(Data([1, 0, 0, 0, 1, 0, 0, 0])))
+    }
+
+    func testOnlyDoubleTapNotificationsRequestMicrophoneChanges() {
+        let tap = Data([2, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0])
+        XCTAssertTrue(PendantButtonEvent.isDoubleTap(tap))
+        XCTAssertFalse(PendantButtonEvent.isDoubleTap(tap.prefix(8)))
+        XCTAssertFalse(PendantButtonEvent.isDoubleTap(Data([2])))
+        for event: UInt8 in [0, 1, 3, 4, 5] {
+            var other = tap
+            other[0] = event
+            XCTAssertFalse(PendantButtonEvent.isDoubleTap(other))
+        }
+    }
+
+    func testPendantConfirmationPulseTiming() {
+        for stage in 1...3 {
+            let pattern = PendantPulsePattern.stage(stage, byDuration: false)
+            XCTAssertEqual(pattern.command, 1)
+            XCTAssertEqual(pattern.count, stage)
+            XCTAssertEqual(pattern.initialDelay, 100)
+            XCTAssertEqual(pattern.duration, 100)
+            XCTAssertEqual(pattern.intervalAfterAck, 150)
+        }
+        XCTAssertEqual(PendantPulsePattern.reconnect.command, 3)
+        XCTAssertEqual(PendantPulsePattern.reconnect.count, 3)
+        XCTAssertEqual(PendantPulsePattern.reconnect.initialDelay, 0)
+        XCTAssertEqual(PendantPulsePattern.reconnect.intervalAfterAck, 750)
+    }
+
+    func testStageFeedbackByDuration() {
+        for (stage, duration) in [(1, 100), (2, 300), (3, 500)] {
+            let pattern = PendantPulsePattern.stage(stage, byDuration: true)
+            XCTAssertEqual(pattern.kind, .stage)
+            XCTAssertEqual(pattern.command, UInt8(stage))
+            XCTAssertEqual(pattern.duration, duration)
+            XCTAssertEqual(pattern.count, 1)
+            XCTAssertEqual(pattern.initialDelay, 100)
+        }
+    }
+
+    func testMuteFeedbackOnlyOnConfirmedChanges() {
+        var feedback = PendantMuteFeedback()
+        XCTAssertNil(feedback.confirm(false))
+        XCTAssertNil(feedback.confirm(nil))
+        let mute = feedback.confirm(true)
+        XCTAssertEqual(mute?.command, 3)
+        XCTAssertEqual(mute?.duration, 500)
+        XCTAssertEqual(mute?.count, 1)
+        XCTAssertEqual(mute?.initialDelay, 0)
+        XCTAssertNil(feedback.confirm(true))
+        XCTAssertNil(feedback.confirm(nil))
+        let unmute = feedback.confirm(false)
+        XCTAssertEqual(unmute?.command, 2)
+        XCTAssertEqual(unmute?.duration, 300)
+        XCTAssertEqual(unmute?.count, 2)
+        XCTAssertEqual(unmute?.initialDelay, 0)
+        XCTAssertEqual(unmute?.intervalAfterAck, 400)
+        XCTAssertNil(feedback.confirm(false))
+    }
+
     func testCapabilitiesAndScopedCommands() throws {
         let ring = try info()
         XCTAssertEqual(ring.read, 9)

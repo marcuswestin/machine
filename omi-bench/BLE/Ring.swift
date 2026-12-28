@@ -29,6 +29,68 @@ extension Data {
     }
 }
 
+// The pinned button.c sends two little-endian words for a gesture and
+// appends a four-byte marker for a double tap.
+struct PendantButtonEvent {
+    static func isSingleTap(_ data: Data) -> Bool {
+        data.elementsEqual([1, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    static func isHoldRelease(_ data: Data) -> Bool {
+        data.elementsEqual([5, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    static func isDoubleTap(_ data: Data) -> Bool {
+        data.count == 12 && data.prefix(8).elementsEqual([2, 0, 0, 0, 0, 0, 0, 0])
+    }
+}
+
+struct PendantPulsePattern: Equatable {
+    static let durationModeKey = "pendant.stageBuzzByDuration"
+    enum Kind { case stage, microphone, reconnect }
+    let kind: Kind
+    // The Omi motor accepts one byte per pulse, with fixed durations.
+    let command: UInt8
+    let duration: Int
+    let count: Int
+    let initialDelay: Int
+    // The motor can start as late as the acknowledgment. Reserve the entire pulse and gap from there.
+    let intervalAfterAck: Int
+
+    private init(_ kind: Kind, command: UInt8, duration: Int, count: Int, gap: Int, initialDelay: Int) {
+        self.kind = kind
+        self.command = command
+        self.duration = duration
+        self.count = count
+        self.initialDelay = initialDelay
+        intervalAfterAck = duration + gap
+    }
+
+    static func stage(_ number: Int, byDuration: Bool) -> Self {
+        if byDuration {
+            // Firmware commands 1, 2 and 3 produce 100, 300 and 500 ms respectively.
+            return Self(.stage, command: UInt8(number), duration: 100 + (number - 1) * 200,
+                        count: 1, gap: 0, initialDelay: 100)
+        }
+        return Self(.stage, command: 1, duration: 100, count: number, gap: 50, initialDelay: 100)
+    }
+    static let mute = Self(.microphone, command: 3, duration: 500, count: 1, gap: 0, initialDelay: 0)
+    static let unmute = Self(.microphone, command: 2, duration: 300, count: 2, gap: 100, initialDelay: 0)
+    static let reconnect = Self(.reconnect, command: 3, duration: 500, count: 3, gap: 250, initialDelay: 0)
+}
+
+struct PendantMuteFeedback {
+    private var lastConfirmed: Bool?
+
+    mutating func confirm(_ muted: Bool?) -> PendantPulsePattern? {
+        guard let muted else { return nil }
+        let previous = lastConfirmed
+        lastConfirmed = muted
+        guard let previous, previous != muted else { return nil }
+        return muted ? .mute : .unmute
+    }
+}
+
 struct RingInfo {
     static let bytes = 444
     let read, write, dropped, ring: UInt64
