@@ -28,10 +28,11 @@ final class PendantBookmarkTests: XCTestCase {
 
     func testFinalStageKeepsTheFirstPressIdentityAndCaptureTime() throws {
         let first = PendantBookmark(device: device, ring: 7, date: date)
-        let final = first.atStage(3)
+        let final = first.atStage(4)
         XCTAssertEqual(final.id, first.id)
         XCTAssertEqual(final.date, first.date)
-        XCTAssertEqual(final.gesture, .stage3)
+        XCTAssertEqual(final.gesture, .stage4)
+        XCTAssertEqual(first.atStage(3).gesture, .stage3)
         XCTAssertEqual(first.atStage(1).gesture, .stage1)
         XCTAssertEqual(first.atStage(2).gesture, .stage2)
         XCTAssertEqual(try JSONDecoder().decode(PendantBookmark.self, from: JSONEncoder().encode(final)), final)

@@ -62,7 +62,7 @@ final class BLETests: XCTestCase {
     }
 
     func testPendantConfirmationPulseTiming() {
-        for stage in 1...3 {
+        for stage in 1...4 {
             let pattern = PendantPulsePattern.stage(stage, byDuration: false)
             XCTAssertEqual(pattern.command, 1)
             XCTAssertEqual(pattern.count, stage)
@@ -77,6 +77,11 @@ final class BLETests: XCTestCase {
     }
 
     func testStageFeedbackByDuration() {
+        let fourth = PendantPulsePattern.stage(4, byDuration: true)
+        XCTAssertEqual(fourth.command, 3)
+        XCTAssertEqual(fourth.count, 2)
+        XCTAssertEqual(fourth.duration, 500)
+        XCTAssertEqual(fourth.intervalAfterAck, 600)
         for (stage, duration) in [(1, 100), (2, 300), (3, 500)] {
             let pattern = PendantPulsePattern.stage(stage, byDuration: true)
             XCTAssertEqual(pattern.kind, .stage)

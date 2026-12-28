@@ -2094,7 +2094,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
             openTapWindow(after: 0)
         }
         trace("tapStage \(stage)")
-        if stage == 3 { finishTapSequence() }
+        if stage == 4 { finishTapSequence() }
     }
 
     private func openTapWindow(after motorTime: TimeInterval) {

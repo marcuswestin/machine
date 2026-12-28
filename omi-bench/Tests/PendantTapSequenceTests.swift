@@ -41,12 +41,15 @@ final class PendantTapSequenceTests: XCTestCase {
         }
     }
 
-    func testThirdStageFinishesBeforeItsFeedbackEnds() {
+    func testThirdBuzzOpensFourthStageWindow() {
         var sequence = PendantTapSequence()
         XCTAssertEqual(sequence.press(at: 10), 1)
         XCTAssertEqual(sequence.press(at: 11), 2)
         XCTAssertEqual(sequence.press(at: 12), 3)
-        XCTAssertEqual(sequence.finish(), 3)
+        sequence.feedbackEnded(at: 13, window: 2)
+        XCTAssertEqual(sequence.deadline, 15)
+        XCTAssertEqual(sequence.press(at: 14.5), 4)
+        XCTAssertEqual(sequence.finish(), 4)
         sequence.feedbackEnded(at: 14, window: 2)
         XCTAssertNil(sequence.deadline)
         XCTAssertNil(sequence.finish())

@@ -68,6 +68,9 @@ struct PendantPulsePattern: Equatable {
 
     static func stage(_ number: Int, byDuration: Bool) -> Self {
         if byDuration {
+            if number == 4 {
+                return Self(.stage, command: 3, duration: 500, count: 2, gap: 100, initialDelay: 100)
+            }
             // Firmware commands 1, 2 and 3 produce 100, 300 and 500 ms respectively.
             return Self(.stage, command: UInt8(number), duration: 100 + (number - 1) * 200,
                         count: 1, gap: 0, initialDelay: 100)

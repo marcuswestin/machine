@@ -8,11 +8,13 @@ struct PendantBookmark: Identifiable, Codable, Equatable, Sendable {
         case stage1 = "Stage 1"
         case stage2 = "Stage 2"
         case stage3 = "Stage 3"
+        case stage4 = "Stage 4"
 
         static func stage(_ number: Int) -> Self {
             switch number {
             case 2: return .stage2
             case 3: return .stage3
+            case 4: return .stage4
             default: return .stage1
             }
         }
