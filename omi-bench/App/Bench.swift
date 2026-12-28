@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UserNotifications
 
 @MainActor
 final class ModelProgress: ObservableObject {
@@ -215,12 +216,29 @@ final class Bench: ObservableObject {
                 }
                 try Task.checkCancellation()
                 try await Task.detached { try GroupStore(store).save(insights, for: group) }.value
+                if group.draft.kind == .conversation {
+                    await notifySummary(insights.summary, groupID: group.id)
+                }
             } catch {
                 if !Task.isCancelled {
                     analysisFailure = error.localizedDescription
                     issue = "Analysis unavailable. " + error.localizedDescription
                 }
             }
+        }
+    }
+
+    private func notifySummary(_ summary: String, groupID: UUID) async {
+        let id = "conversation.summary." + groupID.uuidString
+        guard !UserDefaults.standard.bool(forKey: id) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Conversation summary"
+        content.body = summary
+        do {
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            UserDefaults.standard.set(true, forKey: id)
+        } catch {
+            // The saved summary remains available when alerts are disabled.
         }
     }
 
