@@ -102,6 +102,7 @@ struct LibraryToolbar: ToolbarContent {
 
 struct MacStatusView: View {
     @ObservedObject var processing: Processing
+    @Binding var pairingPrompt: Bool
 
     private var connectionLabel: String {
         guard processing.paired else { return "Pairing required" }
@@ -125,7 +126,7 @@ struct MacStatusView: View {
                         processing.pairMac(nil)
                     }
                 } else {
-                    MacPairingControls(processing: processing)
+                    Button("Pair your Mac", systemImage: "laptopcomputer") { pairingPrompt = true }
                 }
             }
 

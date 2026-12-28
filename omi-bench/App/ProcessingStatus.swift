@@ -9,37 +9,47 @@ struct MacPairingControls: View {
             LabeledContent("Mac", value: processing.macStatus)
             Button("Disconnect Mac", role: .destructive) { processing.pairMac(nil) }
         } else {
-            Label("Pair your Mac", systemImage: "laptopcomputer")
-                .font(.headline).foregroundStyle(.teal)
-            Text("Enter the six digits shown in Omi Bench on your Mac. Use the same Wi-Fi on both devices.")
-                .font(.subheadline)
-            pairingSlots
-            keypad
-            Button("Pair Mac") {
-                processing.pairMac(pairingCode)
+            VStack(spacing: 16) {
+                Text("Enter the code shown in Omi Bench on your Mac.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                pairingSlots
+                keypad
+                Button {
+                    processing.pairMac(pairingCode)
+                } label: {
+                    if processing.pairing {
+                        ProgressView("Connecting…").frame(maxWidth: .infinity)
+                    } else {
+                        Text("Pair Mac").font(.headline).frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(pairingCode.count != 6 || processing.pairing)
+                if let issue = processing.pairingIssue {
+                    Text(issue).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center)
+                }
             }
-            .buttonStyle(.borderedProminent)
             .frame(maxWidth: .infinity)
-            .disabled(pairingCode.count != 6 || processing.pairing)
-            if processing.pairing { ProgressView("Checking connection…") }
-            if let issue = processing.pairingIssue { Text(issue).foregroundStyle(.orange) }
         }
     }
 
     private var pairingSlots: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 22) {
             slotGroup(0..<3)
-            Spacer(minLength: 18)
             slotGroup(3..<6)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
+        .background(Color.teal.opacity(0.16), in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pairing code, \(pairingCode.count) of 6 digits entered")
     }
 
     private func slotGroup(_ range: Range<Int>) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             ForEach(range, id: \.self) { index in
                 VStack(spacing: 4) {
                     Text(index < pairingCode.count
@@ -49,29 +59,32 @@ struct MacPairingControls: View {
                         .frame(width: 28, height: 44)
                     Rectangle()
                         .frame(width: 28, height: 2)
-                        .foregroundStyle(index < pairingCode.count ? Color.primary : Color.secondary.opacity(0.45))
+                        .foregroundStyle(index == pairingCode.count ? Color.teal : Color.primary.opacity(0.3))
                 }
             }
         }
     }
 
     private var keypad: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
                     ForEach(row, id: \.self) { digit in
                         key(String(digit), accessibility: "Enter \(digit)")
                     }
                 }
             }
-            HStack(spacing: 8) {
-                Color.clear.frame(width: 54, height: 42)
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 72, height: 54)
                 key("0", accessibility: "Enter 0")
                 Button { if !pairingCode.isEmpty { pairingCode.removeLast() } } label: {
                     Image(systemName: "delete.left")
-                        .frame(width: 54, height: 42)
+                        .font(.title3)
+                        .frame(width: 72, height: 54)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.plain)
+                .disabled(pairingCode.isEmpty)
                 .accessibilityLabel("Delete last digit")
             }
         }
@@ -85,10 +98,12 @@ struct MacPairingControls: View {
             pairingCode.append(digit)
         } label: {
             Text(digit)
-                .font(.title3.monospacedDigit().weight(.medium))
-                .frame(width: 54, height: 42)
+                .font(.title2.monospacedDigit().weight(.medium))
+                .frame(width: 72, height: 54)
+                .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 16))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
         .accessibilityLabel(accessibility)
     }
 }

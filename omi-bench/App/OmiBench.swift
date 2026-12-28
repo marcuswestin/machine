@@ -151,23 +151,22 @@ struct Library: View {
                 ZStack {
                     Color.black.opacity(0.28)
                         .ignoresSafeArea()
-                    VStack(spacing: 14) {
+                    VStack(spacing: 16) {
                         HStack {
-                            Label("Mac nearby", systemImage: "laptopcomputer")
-                                .font(.title3.weight(.semibold))
+                            Label("Pair your Mac", systemImage: "laptopcomputer")
+                                .font(.title2.weight(.semibold))
                             Spacer()
                             Button("Later") { pairingPrompt = false }
                                 .buttonStyle(.borderless)
                         }
                         MacPairingControls(processing: processing)
                     }
-                    .padding(20)
-                    .frame(maxWidth: 390)
-                    .background(Color.teal.opacity(0.18), in: .rect(cornerRadius: 22))
-                    .background(.regularMaterial, in: .rect(cornerRadius: 22))
+                    .padding(24)
+                    .frame(maxWidth: 352)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 30))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 22)
-                            .stroke(Color.teal.opacity(0.36), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 30)
+                            .stroke(Color.primary.opacity(0.09), lineWidth: 1)
                     }
                     .shadow(radius: 24)
                     .padding(20)
@@ -177,6 +176,9 @@ struct Library: View {
             }
         }
         .onChange(of: processing.paired) { if processing.paired { pairingPrompt = false } }
+        .onChange(of: location.paths[location.tab].last) { _, route in
+            if case .page(.mac) = route, !processing.paired { pairingPrompt = true }
+        }
         #if DEBUG
         .task {
             let args = CommandLine.arguments
@@ -549,7 +551,7 @@ struct Library: View {
         Group {
             switch destination {
             case .status: ProcessingStatus(processing: processing)
-            case .mac: MacStatusView(processing: processing)
+            case .mac: MacStatusView(processing: processing, pairingPrompt: $pairingPrompt)
             case .pendant: PendantView(connection: pendant)
             case .models: ModelsView(processing: processing, bench: bench)
             case .voices: Voices()
