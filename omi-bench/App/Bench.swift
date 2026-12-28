@@ -287,6 +287,7 @@ struct ModelsView: View {
             Text("Downloads can use several GB. Keep the app open. Audio is processed on this iPhone.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+        .listStyle(.plain)
         .navigationTitle("Models")
         .task(id: bench.locale) { await bench.refresh() }
         .refreshable { await bench.refresh() }

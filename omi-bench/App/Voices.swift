@@ -21,6 +21,7 @@ struct Voices: View {
                 Text("Open a transcript and select an animal name to review a sample. Profiles and confirmed labels stay on this iPhone. Forgetting removes both, leaving original recordings and transcripts intact.")
             }
         }
+        .listStyle(.plain)
         .navigationTitle("Remembered voices")
         .task { await reload() }
         .confirmationDialog("Remove this voice and all its labels?", isPresented: Binding(
@@ -95,6 +96,7 @@ struct VoiceConsent: View {
                 ForEach(segments.indices, id: \.self) { i in Text(segments[i].text) }
             }
         }
+        .listStyle(.plain)
         .navigationTitle(run.aliases[speaker] ?? "Voice")
         .libraryToolbar(run.aliases[speaker] ?? "Voice")
         .onChange(of: recorder.state) { if recorder.state != .idle { playback.stop() } }

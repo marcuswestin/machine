@@ -270,6 +270,7 @@ private struct GroupTranscript: View {
                         bookmarkRow(bookmark, inList: true)
                     }
                 }
+                .listStyle(.plain)
                 .accessibilityIdentifier("bookmarks.list")
                 .navigationTitle("Bookmarks")
                 .navigationBarTitleDisplayMode(.inline)
@@ -282,6 +283,7 @@ private struct GroupTranscript: View {
         .task(id: BookmarkKey(snapshot: processing.snapshot, ids: processing.bookmarks.map(\.id))) {
             await updateBookmarks(rows)
         }
+        .listStyle(.plain)
         .libraryToolbar(group?.draft.kind.title ?? "Current", showsBack: group != nil)
         .navigationTitle(group?.draft.kind.title ?? "Current")
         .navigationBarTitleDisplayMode(.inline)

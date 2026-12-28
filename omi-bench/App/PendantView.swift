@@ -99,6 +99,7 @@ struct ConnectPendant: View {
                     Text("Tap the pendant icon in the top bar to manage it later.")
                 }
             }
+            .listStyle(.plain)
             .navigationTitle("Connect pendant")
         }
     }
@@ -232,6 +233,7 @@ struct PendantView: View {
                 withAnimation { proxy.scrollTo("release.confirmation", anchor: .bottom) }
             }
             }
+            .listStyle(.plain)
             .navigationTitle("Pendant")
             .onChange(of: bridge.connected) {
                 consent = false

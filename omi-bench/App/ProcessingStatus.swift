@@ -160,6 +160,7 @@ struct ProcessingStatus: View {
             }
         }
         .monospacedDigit()
+        .listStyle(.plain)
         .navigationTitle("Processing status")
         .navigationBarTitleDisplayMode(.inline)
     }

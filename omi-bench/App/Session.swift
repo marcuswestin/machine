@@ -88,6 +88,7 @@ struct Session: View {
                 proxy.scrollTo("line.\(run.id).\(index)", anchor: .center)
             }
         }
+        .listStyle(.plain)
         .libraryToolbar("Recording")
         .onChange(of: recorder.state) {
             if recorder.state != .idle { playback.stop() }
