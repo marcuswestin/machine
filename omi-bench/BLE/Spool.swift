@@ -78,6 +78,46 @@ struct Spool {
         return destination
     }
 
+    // Commit only a complete reply after fresh INFO confirms the range. Keep
+    // each receipt independently replayable by existing installations.
+    func saveBatch(_ data: Data, cursor: inout AutomaticCursor, info: RingInfo, range: RingRead,
+                   session: UUID, latest: Bool) throws {
+        guard cursor.ring == info.ring, !latest || range.windowCount == 1 else { throw RingError.changed }
+        try saveWindows(data, device: cursor.device, info: info, range: range, session: session) { url, part in
+            try cursor.confirm(url, spool: self, info: info, range: part, latest: latest)
+        }
+        try saveCursor(cursor)
+    }
+
+    // Older gaps share the same durable receipts, but must leave the live cursor alone.
+    func saveHistory(_ data: Data, device: UUID, info: RingInfo, range: RingRead, session: UUID) throws {
+        // Reject an incomplete reply before any part of it can mask a gap.
+        let records = try RingRecords(data)
+        guard records.counts.allSatisfy({ $0 > 0 }) else { throw RingError.incomplete }
+        try records.validateDecoding()
+        try saveWindows(data, device: device, info: info, range: range, session: session) { url, part in
+            let (receipt, _) = try verified(url)
+            guard receipt.start == part.start, receipt.end == part.end else { throw RingError.changed }
+        }
+    }
+
+    private func saveWindows(_ data: Data, device: UUID, info: RingInfo, range: RingRead, session: UUID,
+                             confirm: (URL, RingRead) throws -> Void) throws {
+        guard range.end <= info.write, range.start >= info.read,
+              data.count == Int(range.end - range.start) * RingInfo.bytes else { throw RingError.changed }
+        var start = range.start
+        while start < range.end {
+            let end = start + min(RingRead.window, range.end - start)
+            let part = try RingRead(start: start, end: end)
+            let lower = Int(start - range.start) * RingInfo.bytes
+            let upper = Int(end - range.start) * RingInfo.bytes
+            let url = try save(data.subdata(in: lower..<upper), device: device,
+                               info: info, start: start, session: session)
+            try confirm(url, part)
+            start = end
+        }
+    }
+
     private func receipt(_ bytes: Data, device: UUID, ring: UInt64, dropped: UInt64,
                          start: UInt64?) throws -> Receipt {
         let times: [UInt32]

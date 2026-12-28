@@ -7,11 +7,11 @@ final class BLETests: XCTestCase {
     private let packet = Data([0xb8, 0xff, 0xfe])
 
     private func info(read: UInt64 = 9, write: UInt64 = 15, ring: UInt64 = 42,
-                      caps: UInt8 = 15, dropped: UInt64 = 5) throws -> RingInfo {
+                      caps: UInt8 = 15, dropped: UInt64 = 5, capacity: UInt32 = 100) throws -> RingInfo {
         var bytes = Data([2])
         bytes.put(read)
         bytes.put(write)
-        bytes.put(UInt32(100))
+        bytes.put(capacity)
         bytes.put(dropped)
         bytes.put(UInt16(444))
         bytes.append(contentsOf: [caps, 1])
@@ -52,6 +52,34 @@ final class BLETests: XCTestCase {
                        Data([0x15, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 10]))
     }
 
+    func testBackedUpReleaseRequiresFreshScopeAndReconcilesLostAcknowledgement() throws {
+        let ring = try info()
+        let cursor = try AutomaticCursor(device: device, info: ring)
+        var release = ReleaseAuthorization(cursor: cursor)
+        let other = try AutomaticCursor(device: UUID(), info: ring)
+        XCTAssertThrowsError(try release.prepare(through: 12, planned: ring, fresh: ring, cursor: other))
+        for changed in [try info(read: 10), try info(ring: 43), try info(dropped: 6), try info(write: 14)] {
+            XCTAssertThrowsError(try release.prepare(through: 12, planned: ring, fresh: changed, cursor: cursor))
+        }
+        let fresh = try info(write: 18)
+        XCTAssertThrowsError(try release.prepare(through: 17, planned: fresh, fresh: fresh, cursor: cursor))
+        XCTAssertEqual(try release.prepare(through: 12, planned: ring, fresh: fresh, cursor: cursor),
+                       try fresh.advance(to: 12))
+        let storage = try spool()
+        try storage.saveRelease(release)
+        var restored = try XCTUnwrap(storage.loadRelease())
+        XCTAssertEqual(restored.pending?.count, Int(12 - ring.read))
+        XCTAssertThrowsError(try restored.prepare(through: 12, planned: ring, fresh: fresh, cursor: cursor))
+        XCTAssertThrowsError(try restored.reconcile(ring))
+        XCTAssertThrowsError(try restored.reconcile(info(read: 12, dropped: 6)))
+        XCTAssertThrowsError(try restored.reconcile(info(read: 13)))
+        XCTAssertThrowsError(try restored.reconcile(info(read: 12, ring: 43)))
+        try restored.reconcile(info(read: 12, write: 18))
+        XCTAssertNil(restored.pending)
+        try storage.saveRelease(nil)
+        XCTAssertNil(try storage.loadRelease())
+    }
+
     func testBoundedReadAndInterruptedTransfer() throws {
         var read = try RingRead(start: 9, end: 10)
         let begin = Data([5, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 1])
@@ -78,6 +106,26 @@ final class BLETests: XCTestCase {
         XCTAssertEqual(try RingRecords(exact).packets, [packet])
     }
 
+    func testBatchedReadUsesSmallDurableReceiptsAndResumesAtConfirmedEnd() throws {
+        let storage = try spool()
+        let session = UUID()
+        let initial = try info(write: 15)
+        var cursor = try AutomaticCursor(device: device, info: initial)
+        let ring = try info(write: 160, capacity: 500)
+        let request = try XCTUnwrap(cursor.read(device: device, info: ring, limit: 160, maxRecords: 144))
+        XCTAssertEqual(request.windowCount, 4)
+        XCTAssertEqual(request.command.number(at: 9, as: UInt32.self), 144)
+        let payload = (0..<144).reduce(into: Data()) { data, _ in data.append(record()) }
+        XCTAssertThrowsError(try storage.saveBatch(payload.dropLast(), cursor: &cursor, info: ring,
+                                                   range: request, session: session, latest: false))
+        XCTAssertEqual(cursor.next, 16)
+        try storage.saveBatch(payload, cursor: &cursor, info: ring, range: request, session: session, latest: false)
+        XCTAssertEqual(try storage.loadCursor()?.next, 160)
+        let receipts = try storage.chunks(session).map { try storage.verified($0).0 }
+        XCTAssertEqual(receipts.map(\.start), [16, 52, 88, 124])
+        XCTAssertEqual(receipts.map(\.end), [52, 88, 124, 160])
+    }
+
     func testUnsolicitedControlNotificationsNeverEnterARead() throws {
         for opcode: UInt8 in [3, 4, 5, 6] {
             XCTAssertTrue(RingRead.unsolicited(opcode, busy: false, idle: true))
@@ -101,6 +149,83 @@ final class BLETests: XCTestCase {
         XCTAssertNil(try read.receive(data))
         XCTAssertThrowsError(try read.receive(data))
         XCTAssertEqual(read.received, 444)
+    }
+
+    func testCatchUpStopsAtOriginalHeadWhilePendantContinuesRecording() {
+        let now = Date()
+        let pass = AutomaticPass(now: now, foreground: false, scheduledUntil: now.addingTimeInterval(90),
+                                 next: 900, write: 2_000, through: 1_000)
+        XCTAssertEqual(pass.limit, 1_000)
+        let finished = AutomaticPass(now: now, foreground: false, scheduledUntil: now.addingTimeInterval(90),
+                                     next: 1_100, write: 2_000, through: 1_000)
+        XCTAssertEqual(finished.limit, 1_100)
+    }
+
+    func testAutomaticPassBoundsBacklogAndLeavesTimeForCommit() {
+        let now = Date(timeIntervalSince1970: 100)
+        let foreground = AutomaticPass(now: now, foreground: true, scheduledUntil: nil,
+                                       next: 10, write: 190_000)
+        XCTAssertEqual(foreground.windows, 12)
+        XCTAssertEqual(foreground.limit, 442)
+        let reconnect = AutomaticPass(now: now, foreground: false, scheduledUntil: nil,
+                                      next: 10, write: 190_000)
+        XCTAssertEqual(reconnect.limit, 82)
+        XCTAssertEqual(reconnect.deadline, now.addingTimeInterval(6))
+        let refresh = AutomaticPass(now: now, foreground: false, scheduledUntil: now.addingTimeInterval(18),
+                                    next: 10, write: 190_000)
+        XCTAssertEqual(refresh.limit, 874)
+        XCTAssertEqual(refresh.deadline, now.addingTimeInterval(16))
+        let charging = AutomaticPass(now: now, foreground: false, scheduledUntil: now.addingTimeInterval(90),
+                                     next: 10, write: 190_000)
+        XCTAssertEqual(charging.limit, 4_330)
+        XCTAssertEqual(charging.deadline, now.addingTimeInterval(88))
+        let small = AutomaticPass(now: now, foreground: true, scheduledUntil: nil,
+                                  next: UInt64.max - 1, write: UInt64.max)
+        XCTAssertEqual(small.limit, UInt64.max)
+        let boundary = AutomaticPass(now: now, foreground: true, scheduledUntil: nil,
+                                     next: 16, write: 15)
+        XCTAssertEqual(boundary.limit, 16)
+        XCTAssertEqual(AutomaticPass.retryDelay(backlog: 190_000, madeProgress: true), 1.5)
+        XCTAssertEqual(AutomaticPass.retryDelay(backlog: 190_000, madeProgress: false), 15)
+        XCTAssertEqual(AutomaticPass.retryDelay(backlog: 12, madeProgress: true), 15)
+        XCTAssertEqual(AutomaticPass.retryDelay(backlog: 0, madeProgress: true), 60)
+    }
+
+    func testReleaseScheduleReservesImportCapacityDuringBacklog() {
+        let now = Date(timeIntervalSince1970: 100)
+        let pass = AutomaticPass(now: now, foreground: true, scheduledUntil: nil, next: 100, write: 190_000)
+        func allowed(_ windows: Int, foreground: Bool = true, handoff: Bool = false) -> Bool {
+            ReleaseSchedule.shouldPlan(now: now, nextCheck: now, read: 10, write: 190_000, cursor: 100,
+                                       remainingWindows: windows, deadline: pass.deadline,
+                                       foreground: foreground, handoff: handoff)
+        }
+        XCTAssertTrue(allowed(pass.windows))
+        XCTAssertTrue(allowed(4))
+        XCTAssertFalse(allowed(3))
+        XCTAssertFalse(allowed(2))
+        XCTAssertFalse(allowed(0))
+        XCTAssertFalse(allowed(pass.windows, foreground: false))
+        XCTAssertFalse(allowed(pass.windows, handoff: true))
+    }
+
+    func testReleaseScheduleChecksClockAndAvailableHistoryAtStartup() {
+        let now = Date(timeIntervalSince1970: 100)
+        let deadline = now.addingTimeInterval(20)
+        func allowed(read: UInt64 = 10, cursor: UInt64 = 20, windows: Int = 1,
+                     nextCheck: Date = .distantPast, at time: Date, handoff: Bool = false) -> Bool {
+            ReleaseSchedule.shouldPlan(now: time, nextCheck: nextCheck, read: read, write: 20, cursor: cursor,
+                                       remainingWindows: windows, deadline: deadline,
+                                       foreground: false, handoff: handoff)
+        }
+        XCTAssertTrue(allowed(at: now))
+        XCTAssertTrue(allowed(cursor: 21, at: now))
+        XCTAssertFalse(allowed(read: 20, cursor: 21, at: now))
+        XCTAssertFalse(allowed(cursor: 10, at: now))
+        XCTAssertFalse(allowed(windows: 0, at: now))
+        XCTAssertFalse(allowed(at: now, handoff: true))
+        XCTAssertFalse(allowed(nextCheck: now.addingTimeInterval(1), at: now))
+        XCTAssertTrue(allowed(nextCheck: now, at: now))
+        XCTAssertFalse(allowed(at: deadline))
     }
 
     func testCompetingTrafficRequiresBurstAndQuietInterval() {
@@ -130,6 +255,28 @@ final class BLETests: XCTestCase {
         XCTAssertThrowsError(try receiver.receive(Data([3, 0, 0]) + packet))
         XCTAssertEqual(receiver.gaps, 1)
         XCTAssertFalse(receiver.verifies([packet]))
+    }
+
+    func testHistoryBatchPreservesSequentialCursorAndSplitsReceipts() throws {
+        let store = try spool()
+        let cursor = try AutomaticCursor(device: device, info: info(read: 0, write: 250, capacity: 1000))
+        try store.saveCursor(cursor)
+        let snapshot = try info(read: 0, write: 500, capacity: 1000)
+        let range = try RingRead.batch(start: 5, end: 150)
+        let session = UUID()
+        let data = (0..<145).reduce(into: Data()) { bytes, _ in bytes.append(record()) }
+        try store.saveHistory(data, device: device, info: snapshot, range: range, session: session)
+        let receipts = try store.chunks(session).map { try store.verified($0).0 }
+        XCTAssertEqual(receipts.map(\.start), [5, 41, 77, 113, 149])
+        XCTAssertEqual(receipts.map(\.end), [41, 77, 113, 149, 150])
+        XCTAssertEqual(try store.loadCursor(), cursor)
+        XCTAssertThrowsError(try store.saveHistory(data.dropLast(), device: device, info: snapshot,
+                                                   range: range, session: UUID()))
+        let incomplete = UUID()
+        let missing = data.dropLast(RingInfo.bytes) + Data(repeating: 0, count: RingInfo.bytes)
+        XCTAssertThrowsError(try store.saveHistory(missing, device: device, info: snapshot,
+                                                   range: range, session: incomplete))
+        XCTAssertFalse(store.store.files.fileExists(atPath: store.raw(incomplete).path))
     }
 
     func testInterruptedWriteAndCorruptionPreventRelease() throws {
@@ -177,6 +324,7 @@ final class BLETests: XCTestCase {
         let library = try spool().store
         let audio = try XCTUnwrap(reopened.render(id))
         let clip = try library.importAudio(audio, source: "Omi pendant", rawDirectory: reopened.raw(id), id: id)
+        XCTAssertFalse(library.needsPendantRecovery(id, spool: reopened))
         XCTAssertEqual(clip.duration, 0.04, accuracy: 0.001)
         _ = try library.importAudio(audio, source: "Omi pendant", rawDirectory: reopened.raw(id), id: id)
         XCTAssertEqual(try library.recordings(), [clip])
@@ -232,6 +380,109 @@ final class BLETests: XCTestCase {
         XCTAssertEqual(try Spool(store.root).loadCursor(), cursor)
         try store.clearCursor()
         XCTAssertNil(try store.loadCursor())
+    }
+
+    func testPendingGapsOnlyCountAvailableRecordsInTheActiveBatch() throws {
+        let cursor = try AutomaticCursor(device: device, info: info())
+        let current = try info(read: 20, write: 90)
+        let source = SourceRange(recordingID: UUID(), runID: nil, start: 0, end: 1)
+        func gap(_ missing: Range<UInt64>) -> TimelineSpan {
+            let position = RingPosition(device: device, ring: current.ring,
+                                        next: missing.upperBound + 2, dropped: current.dropped)
+            return TimelineSpan(source: source, date: nil, position: position,
+                                continuity: .gap, gapRecords: missing)
+        }
+        let first = gap(15..<30)
+        let second = gap(52..<68)
+        let batch = try RingRead(start: 20, end: 52)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: first), 10)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: second), 16)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: first, overlapping: batch), 10)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: second, overlapping: batch), 0)
+        let next = try RingRead(start: 52, end: 60)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: first, overlapping: next), 0)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: second, overlapping: next), 8)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: gap(9..<16)), 0)
+        XCTAssertEqual(cursor.pendingRecords(in: current, for: gap(89..<92)), 0)
+    }
+
+    func testLatestSamplesAreDurableAndSkippedOnlyAtTheSequentialFrontier() throws {
+        let storage = try spool()
+        var cursor = try AutomaticCursor(device: device, info: info())
+        let current = try info(write: 908, capacity: 2_000)
+        let latest = try XCTUnwrap(cursor.latestRead(device: device, info: current))
+        XCTAssertEqual(latest.start, 872)
+        XCTAssertEqual(latest.end, 908)
+        let bytes = (0..<36).reduce(into: Data()) { data, _ in data.append(record()) }
+        let url = try storage.save(bytes, device: device, info: current, start: latest.start, session: UUID())
+        XCTAssertThrowsError(try cursor.confirm(url, spool: storage, info: current, range: latest))
+        try cursor.confirm(url, spool: storage, info: current, range: latest, latest: true)
+        XCTAssertEqual(cursor.next, 16)
+        XCTAssertEqual(cursor.pendingRecords(in: current), 856)
+        let position = RingPosition(device: device, ring: current.ring, next: 910, dropped: current.dropped)
+        let source = SourceRange(recordingID: UUID(), runID: nil, start: 0, end: 1)
+        let newer = try info(write: 910, capacity: 2_000)
+        let gapAfterSample = TimelineSpan(source: source, date: nil, position: position,
+                                          continuity: .gap, gapRecords: 880..<909)
+        XCTAssertEqual(cursor.pendingRecords(in: newer, for: gapAfterSample), 1)
+        XCTAssertEqual(cursor.pendingRecords(in: newer, for: gapAfterSample, overlapping: latest), 0)
+        XCTAssertNil(try cursor.latestRead(device: device, info: current))
+        try storage.saveCursor(cursor)
+        var restored = try XCTUnwrap(Spool(storage.root).loadCursor())
+        XCTAssertEqual(restored, cursor)
+        let first = try XCTUnwrap(restored.read(device: device, info: current, limit: 908))
+        XCTAssertEqual(first.start, 16)
+        let wide = try XCTUnwrap(restored.read(device: device, info: current, limit: 908, maxRecords: 432))
+        XCTAssertEqual(wide.end, 448)
+        XCTAssertThrowsError(try restored.read(device: device, info: current, limit: 908, maxRecords: 0))
+        let beforeSample = try info(read: 870, write: 909)
+        let gap = try XCTUnwrap(restored.read(device: device, info: beforeSample, limit: 909))
+        XCTAssertEqual(gap.start, 870)
+        XCTAssertEqual(gap.end, 872)
+        let prefix = try storage.save(record() + record(), device: device, info: beforeSample,
+                                      start: gap.start, session: UUID())
+        try restored.confirm(prefix, spool: storage, info: beforeSample, range: gap)
+        XCTAssertEqual(restored.next, 908)
+        XCTAssertEqual(restored.skipped, 854)
+        XCTAssertEqual(restored.pendingRecords(in: beforeSample), 1)
+        let afterSample = try XCTUnwrap(restored.read(device: device, info: beforeSample, limit: 909))
+        XCTAssertEqual(afterSample.start, 908)
+        XCTAssertEqual(afterSample.end, 909)
+        try Data().write(to: url.appendingPathComponent("packets.bin"))
+        XCTAssertThrowsError(try storage.loadCursor())
+    }
+
+    func testLatestSamplesStayDisjointAcrossOverwritesAndRestart() throws {
+        let storage = try spool()
+        var cursor = try AutomaticCursor(device: device, info: info())
+        let first = try info(write: 1_200, capacity: 2_000)
+        let next = try info(write: 1_218, capacity: 2_000)
+        let later = try info(write: 1_300, capacity: 2_000)
+        for snapshot in [first, next, later] {
+            let read = try XCTUnwrap(cursor.latestRead(device: device, info: snapshot))
+            let bytes = (read.start..<read.end).reduce(into: Data()) { data, _ in data.append(record()) }
+            let url = try storage.save(bytes, device: device, info: snapshot, start: read.start, session: UUID())
+            try cursor.confirm(url, spool: storage, info: snapshot, range: read, latest: true)
+            XCTAssertThrowsError(try cursor.confirm(url, spool: storage, info: snapshot, range: read, latest: true))
+            XCTAssertNil(try cursor.latestRead(device: device, info: snapshot))
+        }
+        XCTAssertEqual(cursor.pendingRecords(in: later), 1_194)
+        XCTAssertNil(cursor.pendingRecords(in: first))
+        XCTAssertThrowsError(try cursor.latestRead(device: UUID(), info: later))
+        XCTAssertThrowsError(try cursor.latestRead(device: device, info: info(write: 1_300, ring: 43, capacity: 2_000)))
+        try storage.saveCursor(cursor)
+        var restored = try XCTUnwrap(storage.loadCursor())
+        let merged = try info(read: 1_185, write: 1_301, dropped: 200, capacity: 2_000)
+        let gap = try XCTUnwrap(restored.read(device: device, info: merged, limit: 1_301, maxRecords: 432))
+        XCTAssertEqual(gap.start, 1_218)
+        XCTAssertEqual(gap.end, 1_264)
+        XCTAssertEqual(restored.skipped, 1_148)
+        XCTAssertEqual(restored.pendingRecords(in: merged), 47)
+        let overwritten = try info(read: 1_301, write: 1_302, dropped: 300)
+        let last = try XCTUnwrap(restored.read(device: device, info: overwritten, limit: 1_302))
+        XCTAssertEqual(last.start, 1_301)
+        XCTAssertEqual(restored.skipped, 1_195)
+        XCTAssertEqual(restored.pendingRecords(in: overwritten), 1)
     }
 
     func testAutomaticCursorRequiresVerifiedBytesAndResumesAfterGap() throws {

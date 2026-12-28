@@ -71,6 +71,48 @@ struct RingInfo {
     }
 }
 
+/// A pass can span several clips, but never follows the writer past the
+/// snapshot that started it. A request can span several firmware windows.
+struct AutomaticPass {
+    static let windowsPerClip = 12
+    let windows: Int
+    let deadline: Date
+    let limit: UInt64
+
+    init(now: Date, foreground: Bool, scheduledUntil: Date?, next: UInt64, write: UInt64,
+         through head: UInt64? = nil) {
+        if let scheduledUntil {
+            // Reserve time for the last window's verification and commit.
+            windows = scheduledUntil.timeIntervalSince(now) > 30 ? 120 : 24
+            deadline = scheduledUntil.addingTimeInterval(-2)
+        } else {
+            windows = foreground ? Self.windowsPerClip : 2
+            deadline = now.addingTimeInterval(foreground ? 20 : 6)
+        }
+        let end = min(write, head ?? write)
+        let available = end - min(next, end)
+        limit = next + min(available, RingRead.window * UInt64(windows))
+    }
+
+    static func retryDelay(backlog: UInt64, madeProgress: Bool) -> TimeInterval {
+        guard backlog > 0 else { return 60 }
+        // Yield to rendering and publication, then resume a sustained backlog.
+        return madeProgress && backlog >= RingRead.window * UInt64(windowsPerClip) ? 1.5 : 15
+    }
+}
+
+struct ReleaseSchedule {
+    static func shouldPlan(now: Date, nextCheck: Date, read: UInt64, write: UInt64, cursor: UInt64,
+                           remainingWindows: Int, deadline: Date, foreground: Bool, handoff: Bool) -> Bool {
+        // Opt-in skips the record being written, even on an empty ring.
+        guard !handoff, read < min(cursor, write), remainingWindows > 0,
+              now >= nextCheck, now < deadline else { return false }
+        if cursor >= write { return true }
+        // Reserve two sequential windows, one recent sample and one missing history window.
+        return foreground && remainingWindows >= 4
+    }
+}
+
 struct RingRead {
     // One firmware SD batch. The firmware treats count zero as an unbounded read.
     static let window: UInt64 = 36
@@ -116,10 +158,22 @@ struct RingRead {
     }
 
     init(start: UInt64, end: UInt64) throws {
-        guard end > start, end - start <= Self.window else { throw RingError.changed }
+        try self.init(start: start, end: end, maximum: Self.window)
+    }
+
+    // The firmware reads 36 records from SD at a time, but a single READ
+    // can span several SD batches. Keep stored receipts at their original size.
+    static func batch(start: UInt64, end: UInt64) throws -> RingRead {
+        try RingRead(start: start, end: end, maximum: window * UInt64(AutomaticPass.windowsPerClip))
+    }
+
+    private init(start: UInt64, end: UInt64, maximum: UInt64) throws {
+        guard end > start, end - start <= maximum else { throw RingError.changed }
         self.start = start
         self.end = end
     }
+
+    var windowCount: Int { Int((end - start + Self.window - 1) / Self.window) }
 
     var command: Data {
         var data = Data([0x11])
@@ -143,8 +197,8 @@ struct RingRead {
     }
 }
 
-/// An isolated queued notification can arrive at discovery. A burst is evidence
-/// of another client. Keep polling INFO and wait for a quiet link before READ.
+/// A restored subscription can deliver queued packets from an earlier transfer.
+/// Their origin is unknown. Wait for a quiet link before issuing a new READ.
 struct CompetingTraffic {
     private var last: TimeInterval?
     private var quietUntil: TimeInterval = 0
@@ -155,6 +209,8 @@ struct CompetingTraffic {
     }
 
     func busy(at time: TimeInterval) -> Bool { time < quietUntil }
+
+    func remainingQuietTime(at time: TimeInterval) -> TimeInterval { max(0, quietUntil - time) }
 
     func quiet(at time: TimeInterval) -> Bool {
         guard let last else { return true }
