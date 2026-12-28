@@ -109,7 +109,7 @@ struct MacStatusView: View {
                         : "laptopcomputer.trianglebadge.exclamationmark")
                     .foregroundStyle(processing.paired && processing.macReachable != false ? .teal : .orange)
                 if processing.paired {
-                    Button("Disconnect Mac", role: .destructive) {
+                    Button("Forget Mac", role: .destructive) {
                         processing.pairMac(nil)
                     }
                 } else {
@@ -124,7 +124,9 @@ struct MacStatusView: View {
                 }
                 LabeledContent("Direct transfer", value: bench.work == "Transcribing on Mac" ? "In progress" : "Idle")
                 if let last = processing.lastMacJob {
-                    LabeledContent("Last Mac job", value: last.formatted(date: .abbreviated, time: .shortened))
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        LabeledContent("Last Mac job", value: elapsedTime(since: last, now: context.date))
+                    }
                 }
             }
 
@@ -146,6 +148,20 @@ struct MacStatusView: View {
                 try? await Task.sleep(for: .seconds(8))
             }
         }
+    }
+
+    private func elapsedTime(since date: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        let components: DateComponents
+        switch seconds {
+        case 0: return "Just now"
+        case 1..<10: components = DateComponents(second: -seconds)
+        case 10..<60: components = DateComponents(second: -(seconds / 5 * 5))
+        case 60..<3600: components = DateComponents(minute: -(seconds / 60))
+        case 3600..<86400: components = DateComponents(hour: -(seconds / 3600))
+        default: components = DateComponents(day: -(seconds / 86400))
+        }
+        return RelativeDateTimeFormatter().localizedString(from: components)
     }
 }
 

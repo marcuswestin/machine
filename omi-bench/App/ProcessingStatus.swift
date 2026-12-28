@@ -7,7 +7,7 @@ struct MacPairingControls: View {
     var body: some View {
         if processing.paired {
             LabeledContent("Mac", value: processing.macStatus)
-            Button("Disconnect Mac", role: .destructive) { processing.pairMac(nil) }
+            Button("Forget Mac", role: .destructive) { processing.pairMac(nil) }
         } else {
             VStack(spacing: 16) {
                 Text("Enter the code shown in Omi Bench on your Mac.")
