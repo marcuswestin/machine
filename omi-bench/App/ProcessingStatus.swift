@@ -282,7 +282,7 @@ private extension SyncLog.Event {
         case .releaseRequested: "Requested pendant space release"
         case .releaseVerified: "Pendant space freed and verified"
         case .releaseFailed: "Couldn’t verify pendant release"
-        case .storageFull: "Pendant storage full"
+        case .storageFull: "Pendant storage alert"
         case .storageAcknowledged: "Full storage alert acknowledged"
         case .wakeFinished: "Background task finished"
         case .wakeFailed: "Background task failed"

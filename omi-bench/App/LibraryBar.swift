@@ -111,7 +111,7 @@ private struct LibraryStatus: View {
             work != nil || issue != nil || lowStorage {
             VStack(spacing: 5) {
                 if bridge.fullAlertPending {
-                    Label("Pendant storage reached capacity. Tap the pendant to acknowledge.",
+                    Label("Pendant storage alert. Tap the pendant to acknowledge.",
                           systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
                 if bookmarkSaved { Label("Bookmark saved", systemImage: "bookmark.fill").foregroundStyle(.teal) }

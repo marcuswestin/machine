@@ -7,8 +7,8 @@ struct FullStorageAlert: Codable, Equatable {
     }
 
     private struct Episode: Codable, Equatable {
-        var full = true
-        // Acknowledgment clears the retry delay while retaining the full state.
+        // Optional for alerts persisted before the two thresholds were introduced.
+        var level: Int?
         var delay: TimeInterval? = 2
         var due: Date?
     }
@@ -34,13 +34,13 @@ struct FullStorageAlert: Codable, Equatable {
     mutating func observe(device: UUID, info: RingInfo) {
         let scope = Scope(device: device, ring: info.ring)
         current = scope
-        guard info.write - info.read == UInt64(info.capacity) else {
-            // Freeing space re-arms the next episode without dismissing this one.
-            episodes[scope]?.full = false
-            return
-        }
-        if episodes[scope]?.full != true {
-            episodes[scope] = Episode()
+        let percent = 100 * (info.write - info.read) / UInt64(info.capacity)
+        let level = percent >= 95 ? 95 : percent >= 85 ? 85 : 0
+        if level > (episodes[scope]?.level ?? 0) {
+            episodes[scope] = Episode(level: level)
+        } else {
+            // Falling below a threshold re-arms it without dismissing an active alert.
+            episodes[scope]?.level = level
         }
     }
 
@@ -52,12 +52,13 @@ struct FullStorageAlert: Codable, Equatable {
 
     func remainingDelay(at now: Date) -> TimeInterval {
         guard let current, let due = episodes[current]?.due else { return 0 }
-        return max(0, min(60, due.timeIntervalSince(now)))
+        return max(0, min(5, due.timeIntervalSince(now)))
     }
 
     mutating func nextDelay(at now: Date = Date()) -> TimeInterval {
-        guard let current, let delay = episodes[current]?.delay else { return 2 }
-        episodes[current]?.delay = min(delay * 2, 60)
+        guard let current, let saved = episodes[current]?.delay else { return 2 }
+        let delay = min(saved, 5)
+        episodes[current]?.delay = min(delay * 2, 5)
         episodes[current]?.due = now.addingTimeInterval(delay)
         return delay
     }

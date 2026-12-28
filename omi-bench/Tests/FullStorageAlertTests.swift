@@ -17,13 +17,13 @@ final class FullStorageAlertTests: XCTestCase {
         return try RingInfo(data)
     }
 
-    func testOnlyFullStorageTriggersAndRepeatedInfoPreservesBackoff() throws {
+    func testThresholdsAndRepeatedInfoPreserveCappedBackoff() throws {
         var alert = FullStorageAlert()
         XCTAssertFalse(alert.pending)
-        alert.observe(device: device, info: try info(99))
+        alert.observe(device: device, info: try info(84))
         XCTAssertFalse(alert.pending)
-        for (index, delay) in [2, 4, 8, 16, 32, 60, 60].enumerated() {
-            alert.observe(device: device, info: try info(read: UInt64(index) + 50))
+        for (index, delay) in [2, 4, 5, 5, 5].enumerated() {
+            alert.observe(device: device, info: try info(85, read: UInt64(index) + 50))
             XCTAssertTrue(alert.pending)
             XCTAssertEqual(alert.nextDelay(), TimeInterval(delay))
         }
@@ -31,13 +31,17 @@ final class FullStorageAlertTests: XCTestCase {
 
     func testAcknowledgmentSuppressesUntilStorageFillsAgain() throws {
         var alert = FullStorageAlert()
-        alert.observe(device: device, info: try info())
+        alert.observe(device: device, info: try info(85))
         alert.acknowledge()
-        alert.observe(device: device, info: try info(read: 51))
+        alert.observe(device: device, info: try info(94, read: 51))
         XCTAssertFalse(alert.pending)
+        alert.observe(device: device, info: try info(95))
+        XCTAssertTrue(alert.pending)
+        alert.acknowledge()
         alert.observe(device: device, info: try info(99))
         XCTAssertFalse(alert.pending)
-        alert.observe(device: device, info: try info())
+        alert.observe(device: device, info: try info(94))
+        alert.observe(device: device, info: try info(95))
         XCTAssertTrue(alert.pending)
         XCTAssertEqual(alert.nextDelay(), 2)
     }
