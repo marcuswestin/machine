@@ -16,7 +16,7 @@ struct OmiBenchMac: App {
 
     var body: some Scene {
         Window("Omi Bench", id: "status") {
-            MacMenuView(worker: worker)
+            MacStatusView(worker: worker)
         }
         .defaultLaunchBehavior(.presented)
         .windowResizability(.contentSize)
@@ -47,4 +47,52 @@ struct OmiBenchMac: App {
         image.isTemplate = true
         return image
     }()
+}
+
+private struct MacStatusView: View {
+    @ObservedObject var worker: MacWorker
+    @State private var selection = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("View", selection: $selection) {
+                Text("Status").tag(0)
+                Text("Activity log").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 24)
+            .padding(.top, 18)
+            .padding(.bottom, 10)
+
+            if selection == 0 {
+                MacMenuView(worker: worker)
+            } else {
+                MacActivityLog(worker: worker)
+            }
+        }
+    }
+}
+
+private struct MacActivityLog: View {
+    @ObservedObject var worker: MacWorker
+
+    var body: some View {
+        List(worker.activities.reversed()) { activity in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(activity.date, format: .dateTime.hour().minute().second())
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 72, alignment: .leading)
+                Text(activity.message)
+                    .font(.body)
+            }
+            .padding(.vertical, 3)
+        }
+        .listStyle(.inset)
+        .overlay {
+            if worker.activities.isEmpty {
+                ContentUnavailableView("No activity yet", systemImage: "clock")
+            }
+        }
+    }
 }

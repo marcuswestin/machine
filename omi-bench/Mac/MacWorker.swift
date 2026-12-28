@@ -19,6 +19,14 @@ enum MacDriveFolder {
 
 @MainActor
 final class MacWorker: ObservableObject {
+    struct Activity: Codable, Identifiable, Equatable {
+        let id: UUID
+        let date: Date
+        let message: String
+    }
+
+    private static let activityKey = "MacWorker.activities"
+    private static let activityLimit = 200
     @Published private(set) var state = "Starting"
     @Published private(set) var detail = ""
     @Published private(set) var processed = 0
@@ -26,6 +34,7 @@ final class MacWorker: ObservableObject {
     @Published private(set) var modelStatus = "Checking model…"
     @Published private(set) var pairingSecret: String
     @Published private(set) var paired = UserDefaults.standard.bool(forKey: "MacLink.paired")
+    @Published private(set) var activities: [Activity]
     @Published var folder: URL?
 
     private let store: RecordingStore
@@ -37,6 +46,7 @@ final class MacWorker: ObservableObject {
     private var waitingForPhone = 0
     private var installing = false
     private var lastDriveScan = Date.distantPast
+    private var lastLoggedModelStatus = ""
 
     init() throws {
         store = try RecordingStore(root: URL.applicationSupportDirectory.appendingPathComponent("Omi Bench Mac"))
@@ -45,16 +55,23 @@ final class MacWorker: ObservableObject {
         defaults.set(secret, forKey: "MacLink.secret")
         pairingSecret = secret
         folder = defaults.string(forKey: "MacLink.folder").map { URL(fileURLWithPath: $0) } ?? MacDriveFolder.defaultFolder
+        activities = (try? JSONDecoder().decode([Activity].self, from: defaults.data(forKey: Self.activityKey) ?? Data())) ?? []
+        record("Mac app started")
     }
 
     func start() {
         guard loop == nil else { return }
         state = "Watching"
+        record("Worker watching for iCloud audio")
         loop = Task { [weak self] in
             guard let self else { return }
             await SpeakerModel.cache.setForeground(true)
             while !Task.isCancelled {
                 if !installing { modelStatus = await engine.status() }
+                if modelStatus != lastLoggedModelStatus {
+                    lastLoggedModelStatus = modelStatus
+                    if modelStatus == "Download required" { record("Transcription model is not installed") }
+                }
                 if modelStatus == "Installed" {
                     if link == nil { startLink() }
                     await refresh()
@@ -74,6 +91,7 @@ final class MacWorker: ObservableObject {
         link?.stop()
         link = nil
         state = "Stopped"
+        record("Worker stopped")
     }
 
     func installModel() {
@@ -81,14 +99,17 @@ final class MacWorker: ObservableObject {
         installing = true
         busy = true
         modelStatus = "Downloading model…"
+        record("Model download started")
         Task { @MainActor in
             defer { busy = false; installing = false }
             do {
                 try await engine.install()
                 modelStatus = await engine.status()
+                record("Transcription model installed")
             } catch {
                 detail = "Model download: " + error.localizedDescription
                 modelStatus = "Download required"
+                record("Model download failed")
             }
         }
     }
@@ -99,6 +120,7 @@ final class MacWorker: ObservableObject {
         pending = 0
         lastDriveScan = .distantPast
         UserDefaults.standard.set(url.path, forKey: "MacLink.folder")
+        record("iCloud folder changed")
     }
 
     private func startLink() {
@@ -111,7 +133,8 @@ final class MacWorker: ObservableObject {
             }
             try server.start(paired: paired)
             link = server
-        } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)" }
+            record("Local network listener started")
+        } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)"; record("Local network listener failed") }
     }
 
     private func setPaired(_ value: Bool) {
@@ -119,6 +142,7 @@ final class MacWorker: ObservableObject {
         paired = value
         link?.advertise(paired: value)
         UserDefaults.standard.set(value, forKey: "MacLink.paired")
+        record(value ? "iPhone pairing confirmed" : "iPhone pairing removed")
     }
 
     private func refresh() async {
@@ -130,8 +154,10 @@ final class MacWorker: ObservableObject {
             guard self.folder == folder else { return }
             driveJobs = jobs
             pending = jobs.count
+            record("iCloud scan found \(jobs.count) pending recording\(jobs.count == 1 ? "" : "s")")
         } catch {
             detail = "iCloud: \(error.localizedDescription)"
+            record("iCloud scan failed")
         }
     }
 
@@ -147,7 +173,8 @@ final class MacWorker: ObservableObject {
             try await Task.detached { try store.publishRemote(run, for: job.clip, in: job.folder) }.value
             processed += 1
             detail = "Published to iCloud"
-        } catch { detail = "iCloud: \(error.localizedDescription)" }
+            record("iCloud transcription published")
+        } catch { detail = "iCloud: \(error.localizedDescription)"; record("iCloud transcription failed") }
     }
 
     private func receive(_ clip: Recording, audio: URL) async throws -> Transcript {
@@ -160,6 +187,7 @@ final class MacWorker: ObservableObject {
         let run = try await transcribe(recording: clip, audio: audio)
         processed += 1
         detail = "Sent to iPhone"
+        record("iPhone handoff completed")
         return run
     }
 
@@ -176,5 +204,15 @@ final class MacWorker: ObservableObject {
                              elapsed: ProcessInfo.processInfo.systemUptime - started, segments: segments)
         try run.validate(for: recording)
         return run
+    }
+
+    private func record(_ message: String) {
+        activities.append(Activity(id: UUID(), date: Date(), message: message))
+        if activities.count > Self.activityLimit {
+            activities.removeFirst(activities.count - Self.activityLimit)
+        }
+        if let data = try? JSONEncoder().encode(activities) {
+            UserDefaults.standard.set(data, forKey: Self.activityKey)
+        }
     }
 }
