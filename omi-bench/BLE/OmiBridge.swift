@@ -66,7 +66,10 @@ final class OmiBridge: NSObject, ObservableObject {
     @Published private(set) var testPassed = false
     @Published private(set) var automatic = false
     @Published private var release: ReleaseAuthorization?
-    @Published private(set) var releaseStatus = ""
+    @Published private(set) var releaseStatus = "" {
+        didSet { releaseTime = nil }
+    }
+    private(set) var releaseTime: Date?
     var releaseBackedUp: Bool { release != nil }
     var canEnableRelease: Bool {
         releaseBlocker == nil
@@ -1254,8 +1257,8 @@ final class OmiBridge: NSObject, ObservableObject {
         try spool.saveRelease(release)
         self.release = release
         record(.releaseVerified, records: count, head: current.read)
-        let time = Date().formatted(date: .omitted, time: .standard)
-        releaseStatus = "Freed \(count.formatted()) backed-up records from the pendant at \(time)."
+        releaseStatus = "Freed up \(count.formatted()) records"
+        releaseTime = Date()
         nextReleaseCheck = .distantPast
     }
 

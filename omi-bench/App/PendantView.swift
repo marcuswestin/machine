@@ -185,7 +185,7 @@ struct PendantView: View {
                         .disabled(!bridge.automatic && (bridge.capturing || bridge.draining))
                         if bridge.automatic {
                             ReleaseControl(enabled: bridge.releaseBackedUp, blocker: bridge.releaseBlocker,
-                                           status: bridge.releaseStatus, confirming: $confirmingRelease,
+                                           status: bridge.releaseStatus, time: bridge.releaseTime, confirming: $confirmingRelease,
                                            change: bridge.setReleaseBackedUp)
                             Button("Check for new audio") { bridge.syncNow() }
                                 .disabled(!bridge.connected || bridge.draining)
@@ -260,10 +260,27 @@ struct PendantView: View {
     }
 }
 
+struct ReleaseStatus: View {
+    let status: String
+    let time: Date?
+
+    var body: some View {
+        HStack {
+            Text(status)
+            if let time {
+                Spacer()
+                Text(time.formatted(date: .omitted, time: .shortened)).monospacedDigit().fixedSize()
+            }
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
 struct ReleaseControl: View {
     let enabled: Bool
     let blocker: String?
     let status: String
+    var time: Date? = nil
     @Binding var confirming: Bool
     let change: (Bool) -> Void
 
@@ -296,7 +313,7 @@ struct ReleaseControl: View {
         } else if !enabled, let blocker {
             Text(blocker).font(.footnote).foregroundStyle(.secondary)
         } else if !status.isEmpty {
-            Text(status).font(.footnote).foregroundStyle(.secondary)
+            ReleaseStatus(status: status, time: time)
         }
     }
 }

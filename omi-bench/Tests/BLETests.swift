@@ -73,7 +73,7 @@ final class BLETests: XCTestCase {
         XCTAssertEqual(fourth.command, 1)
         XCTAssertEqual(fourth.count, 2)
         XCTAssertEqual(fourth.duration, 100)
-        XCTAssertEqual(fourth.intervalAfterAck, 150)
+        XCTAssertEqual(fourth.intervalAfterAck, 163)
         for (stage, duration) in [(1, 100), (2, 300), (3, 500)] {
             let pattern = PendantPulsePattern.stage(stage)
             XCTAssertEqual(pattern.kind, .stage)

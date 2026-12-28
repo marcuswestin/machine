@@ -172,7 +172,7 @@ struct ProcessingStatus: View {
                     LabeledContent("Last iCloud check", value: date.formatted(date: .abbreviated, time: .shortened))
                 }
                 if bridge.releaseBackedUp {
-                    Text(bridge.releaseStatus).font(.footnote).foregroundStyle(.secondary)
+                    ReleaseStatus(status: bridge.releaseStatus, time: bridge.releaseTime)
                 }
                 if let issue = processing.backgroundIssue {
                     Text(issue).font(.footnote).foregroundStyle(.orange)
