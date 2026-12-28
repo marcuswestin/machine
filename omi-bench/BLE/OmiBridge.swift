@@ -1,6 +1,7 @@
 import Combine
 import CoreBluetooth
 import Foundation
+import UserNotifications
 
 struct OmiDevice: Identifiable {
     let id: UUID
@@ -31,7 +32,7 @@ private enum GATT {
     static let mute = CBUUID(string: "19B10015-E8F2-537E-4F6C-D104768A1214")
 }
 
-final class OmiBridge: NSObject, ObservableObject {
+final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     @Published private(set) var remembered: UUID?
     @Published private(set) var verified = false
     @Published private(set) var waiting = false
@@ -48,6 +49,22 @@ final class OmiBridge: NSObject, ObservableObject {
     @Published private(set) var savedBookmarkID: UUID?
     @Published private(set) var fullAlertPending = false
     private static let fullAlertKey = "pendant.fullStorageAlert"
+    private static let storageNotice = "pendant.storage"
+    private var requestedNotifications = false
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        guard response.actionIdentifier == "acknowledge" else { completionHandler(); return }
+        DispatchQueue.main.async { [weak self] in
+            self?.acknowledgeFullAlert()
+            completionHandler()
+        }
+    }
     private var fullAlert: FullStorageAlert = {
         guard let data = UserDefaults.standard.data(forKey: fullAlertKey) else { return FullStorageAlert() }
         return (try? JSONDecoder().decode(FullStorageAlert.self, from: data)) ?? FullStorageAlert()
@@ -365,6 +382,15 @@ final class OmiBridge: NSObject, ObservableObject {
     func setForeground(_ active: Bool) {
         foreground = active
         if active {
+            if !requestedNotifications {
+                requestedNotifications = true
+                let center = UNUserNotificationCenter.current()
+                center.delegate = self
+                let action = UNNotificationAction(identifier: "acknowledge", title: "Acknowledge", options: [])
+                center.setNotificationCategories([UNNotificationCategory(identifier: Self.storageNotice,
+                                                                           actions: [action], intentIdentifiers: [])])
+                center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            }
             retriedBackgroundConnection = false
             scheduleFullAlert()
             if catchUpHead == nil { finishBackgroundSync(success: false) }
@@ -1981,6 +2007,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
                 finishTapSequence()
                 cancelPulses()
                 record(.storageFull, head: current.read)
+                notifyStorage(percent: 100 * (current.write - current.read) / UInt64(current.capacity))
             } else {
                 fullAlertTimer?.cancel()
                 fullAlertTimer = nil
@@ -1995,8 +2022,18 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
         }
     }
 
-    // A full ring can overwrite packets. Send one 500 ms pulse per deadline.
-    // Repeated INFO notifications must not restart the backoff.
+    private func notifyStorage(percent: UInt64) {
+        let content = UNMutableNotificationContent()
+        content.title = "Pendant storage is \(percent)% full"
+        content.body = "Check imports and iCloud backup. Tap the pendant or acknowledge this alert to stop the buzzes."
+        content.categoryIdentifier = Self.storageNotice
+        content.interruptionLevel = .timeSensitive
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: Self.storageNotice, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    // Repeated INFO notifications must not restart an active burst.
     private func scheduleFullAlert() {
         guard fullAlertPending, fullAlertTimer == nil, gestureCharacteristic?.isNotifying == true,
               let peer, peer.state == .connected,
@@ -2010,7 +2047,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
             peer.writeValue(Data([3]), for: pulse, type: .withResponse)
             #if DEBUG
             if testAlert != nil {
-                delay = testAlert?.nextDelay(at: now) ?? 2
+                delay = testAlert?.nextDelay(at: now) ?? 0.7
             } else {
                 delay = fullAlert.nextDelay(at: now)
                 saveFullAlert()
@@ -2019,7 +2056,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
             delay = fullAlert.nextDelay(at: now)
             saveFullAlert()
             #endif
-            trace("storageFullBuzz next=\(Int(delay))")
+            trace("storageFullBuzz nextMs=\(Int(delay * 1000))")
         }
         let timer = DispatchWorkItem { [weak self] in
             self?.fullAlertTimer = nil
@@ -2029,10 +2066,13 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: timer)
     }
 
-    private func acknowledgeFullAlert() {
+    func acknowledgeFullAlert() {
         fullAlertTimer?.cancel()
         fullAlertTimer = nil
         fullAlertPending = false
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.storageNotice])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.storageNotice])
         #if DEBUG
         if testAlert != nil {
             testAlert = nil
@@ -2054,6 +2094,7 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
         finishTapSequence()
         cancelPulses()
         trace("storageTestStarted")
+        notifyStorage(percent: 95)
         scheduleFullAlert()
     }
     #endif

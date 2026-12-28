@@ -139,6 +139,9 @@ struct PendantView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if !bridge.storage.isEmpty { Text(bridge.storage).monospacedDigit() }
+                    if bridge.fullAlertPending {
+                        Button("Acknowledge storage alert") { bridge.acknowledgeFullAlert() }
+                    }
                     Stepper(value: $tapWindowTenths, in: 5...30) {
                         LabeledContent("Response window") {
                             Text("\(Double(tapWindowTenths) / 10, specifier: "%.1f") s").monospacedDigit()

@@ -17,12 +17,12 @@ final class FullStorageAlertTests: XCTestCase {
         return try RingInfo(data)
     }
 
-    func testThresholdsAndRepeatedInfoPreserveCappedBackoff() throws {
+    func testThresholdsAndRepeatedInfoPreserveThreePulseBursts() throws {
         var alert = FullStorageAlert()
         XCTAssertFalse(alert.pending)
         alert.observe(device: device, info: try info(84))
         XCTAssertFalse(alert.pending)
-        for (index, delay) in [2, 4, 5, 5, 5].enumerated() {
+        for (index, delay) in [0.7, 0.7, 3.5, 0.7, 0.7, 3.5].enumerated() {
             alert.observe(device: device, info: try info(85, read: UInt64(index) + 50))
             XCTAssertTrue(alert.pending)
             XCTAssertEqual(alert.nextDelay(), TimeInterval(delay))
@@ -43,16 +43,16 @@ final class FullStorageAlertTests: XCTestCase {
         alert.observe(device: device, info: try info(94))
         alert.observe(device: device, info: try info(95))
         XCTAssertTrue(alert.pending)
-        XCTAssertEqual(alert.nextDelay(), 2)
+        XCTAssertEqual(alert.nextDelay(), 0.7)
     }
 
     func testReleaseDoesNotDismissPendingAlert() throws {
         var alert = FullStorageAlert()
         alert.observe(device: device, info: try info())
-        XCTAssertEqual(alert.nextDelay(), 2)
+        XCTAssertEqual(alert.nextDelay(), 0.7)
         alert.observe(device: device, info: try info(0))
         XCTAssertTrue(alert.pending)
-        XCTAssertEqual(alert.nextDelay(), 4)
+        XCTAssertEqual(alert.nextDelay(), 0.7)
         alert.acknowledge()
         XCTAssertFalse(alert.pending)
     }
@@ -62,14 +62,14 @@ final class FullStorageAlertTests: XCTestCase {
         let full = try info()
         let start = Date(timeIntervalSince1970: 100)
         alert.observe(device: device, info: full)
-        XCTAssertEqual(alert.nextDelay(at: start), 2)
+        XCTAssertEqual(alert.nextDelay(at: start), 0.7)
         var reopened = try JSONDecoder().decode(FullStorageAlert.self, from: JSONEncoder().encode(alert))
         XCTAssertEqual(reopened, alert)
         reopened.observe(device: device, info: full)
         XCTAssertTrue(reopened.pending)
-        XCTAssertEqual(reopened.remainingDelay(at: start.addingTimeInterval(1)), 1)
+        XCTAssertEqual(reopened.remainingDelay(at: start.addingTimeInterval(0.5)), 0.2, accuracy: 0.001)
         XCTAssertEqual(reopened.remainingDelay(at: start.addingTimeInterval(3)), 0)
-        XCTAssertEqual(reopened.nextDelay(), 4)
+        XCTAssertEqual(reopened.nextDelay(), 0.7)
         reopened.acknowledge()
         var acknowledged = try JSONDecoder().decode(FullStorageAlert.self, from: JSONEncoder().encode(reopened))
         acknowledged.observe(device: device, info: full)
@@ -84,7 +84,7 @@ final class FullStorageAlertTests: XCTestCase {
         alert.acknowledge()
         alert.observe(device: other, info: full)
         XCTAssertTrue(alert.pending)
-        XCTAssertEqual(alert.nextDelay(), 2)
+        XCTAssertEqual(alert.nextDelay(), 0.7)
         alert.observe(device: device, info: try info(1, ring: 2))
         XCTAssertFalse(alert.pending)
         alert.observe(device: device, info: try info(ring: 2))
@@ -93,6 +93,6 @@ final class FullStorageAlertTests: XCTestCase {
         XCTAssertFalse(alert.pending)
         alert.observe(device: other, info: full)
         XCTAssertTrue(alert.pending)
-        XCTAssertEqual(alert.nextDelay(), 4)
+        XCTAssertEqual(alert.nextDelay(), 0.7)
     }
 }

@@ -10,6 +10,7 @@ struct FullStorageAlert: Codable, Equatable {
         // Optional for alerts persisted before the two thresholds were introduced.
         var level: Int?
         var delay: TimeInterval? = 2
+        var pulse: Int?
         var due: Date?
     }
 
@@ -52,13 +53,16 @@ struct FullStorageAlert: Codable, Equatable {
 
     func remainingDelay(at now: Date) -> TimeInterval {
         guard let current, let due = episodes[current]?.due else { return 0 }
-        return max(0, min(5, due.timeIntervalSince(now)))
+        return max(0, min(3.5, due.timeIntervalSince(now)))
     }
 
     mutating func nextDelay(at now: Date = Date()) -> TimeInterval {
-        guard let current, let saved = episodes[current]?.delay else { return 2 }
-        let delay = min(saved, 5)
-        episodes[current]?.delay = min(delay * 2, 5)
+        guard let current, let episode = episodes[current], episode.delay != nil else { return 0 }
+        // Include the 500 ms motor time before the 200 ms or 3 s quiet interval.
+        let pulse = ((episode.pulse ?? 0) + 1) % 3
+        let delay = pulse == 0 ? 3.5 : 0.7
+        episodes[current]?.pulse = pulse
+        episodes[current]?.delay = delay
         episodes[current]?.due = now.addingTimeInterval(delay)
         return delay
     }

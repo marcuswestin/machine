@@ -174,8 +174,9 @@ private struct LibraryStatus: View {
             work != nil || issue != nil || lowStorage {
             VStack(spacing: 5) {
                 if bridge.fullAlertPending {
-                    Label("Pendant storage alert. Tap the pendant to acknowledge.",
-                          systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Button("Acknowledge pendant storage alert", systemImage: "exclamationmark.triangle.fill") {
+                        bridge.acknowledgeFullAlert()
+                    }.foregroundStyle(.orange)
                 }
                 if bookmarkSaved { Label("Bookmark saved", systemImage: "bookmark.fill").foregroundStyle(.teal) }
                 if actions?.updating == true {
