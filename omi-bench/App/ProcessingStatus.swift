@@ -16,23 +16,15 @@ struct MacPairingControls: View {
                     .multilineTextAlignment(.center)
                 pairingSlots
                 keypad
-                Button {
-                    processing.pairMac(pairingCode)
-                } label: {
-                    if processing.pairing {
-                        ProgressView("Connecting…").frame(maxWidth: .infinity)
-                    } else {
-                        Text("Pair Mac").font(.headline).frame(maxWidth: .infinity)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(pairingCode.count != 6 || processing.pairing)
+                if processing.pairing { ProgressView("Connecting…") }
                 if let issue = processing.pairingIssue {
                     Text(issue).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center)
                 }
             }
             .frame(maxWidth: .infinity)
+            .onChange(of: processing.pairingIssue) { _, issue in
+                if issue != nil { pairingCode = "" }
+            }
         }
     }
 
@@ -95,7 +87,9 @@ struct MacPairingControls: View {
     private func key(_ digit: String, accessibility: String) -> some View {
         Button {
             guard pairingCode.count < 6 else { return }
+            processing.clearPairingIssue()
             pairingCode.append(digit)
+            if pairingCode.count == 6 { processing.pairMac(pairingCode) }
         } label: {
             Text(digit)
                 .font(.title2.monospacedDigit().weight(.medium))

@@ -66,6 +66,10 @@ final class Processing: ObservableObject {
     private var nextMacAttempt = Date.distantPast
     var paired: Bool { macCode != nil }
 
+    func clearPairingIssue() {
+        pairingIssue = nil
+    }
+
     func pairMac(_ code: String?) {
         guard !pairing else { return }
         pairingIssue = nil
