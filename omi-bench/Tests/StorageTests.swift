@@ -153,6 +153,28 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(paused.staged, 0)
     }
 
+    func testMacPublishesOnlyMissingRunsAndPhoneVerifiesSourceBeforeImport() throws {
+        let clip = try store.importAudio(audio, source: "Fixture")
+        try store.selectFolder(root)
+        _ = try store.publish(clip)
+        let folder = root.appendingPathComponent("Omi Recordings")
+        let job = try XCTUnwrap(store.remoteJobs(in: folder).first)
+        XCTAssertEqual(job.clip, clip)
+        let run = Transcript(recording: clip, engine: "Mac", version: "1", elapsed: 1,
+                             segments: [Segment(start: 0, end: 1, speaker: nil, text: "Ready")])
+        try store.publishRemote(run, for: clip, in: job.folder)
+        XCTAssertTrue(try store.remoteJobs(in: folder).isEmpty)
+        let exported = job.folder.appendingPathComponent("audio.wav")
+        let original = try Data(contentsOf: exported)
+        try Data([1]).write(to: exported)
+        XCTAssertThrowsError(try store.importRemoteRuns(clip, from: job.folder))
+        XCTAssertTrue(try store.results(clip).isEmpty)
+        try original.write(to: exported)
+        XCTAssertEqual(try store.importRemoteRuns(clip, from: job.folder), 1)
+        XCTAssertEqual(try store.importRemoteRuns(clip, from: job.folder), 0)
+        XCTAssertEqual(try store.results(clip), [run])
+    }
+
     func testAutomaticCopiesResumeAndStop() async throws {
         let clip = try store.importAudio(audio, source: "User test")
         let synthetic = try store.importAudio(audio, source: "Synthetic · solo")

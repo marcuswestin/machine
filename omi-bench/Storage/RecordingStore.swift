@@ -145,7 +145,7 @@ public struct RecordingStore: Sendable {
         }.sorted { $0.created < $1.created }
     }
 
-    private func readResult(_ url: URL, for recording: Recording) throws -> Transcript {
+    func readResult(_ url: URL, for recording: Recording) throws -> Transcript {
         let data = try Data(contentsOf: url.appendingPathComponent("transcript.json"))
         let result = try JSONDecoder().decode(Transcript.self, from: data)
         try result.validate(for: recording)
@@ -155,7 +155,7 @@ public struct RecordingStore: Sendable {
         return result
     }
 
-    private func encode<T: Encodable>(_ value: T, to url: URL) throws {
+    func encode<T: Encodable>(_ value: T, to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(value).write(to: url)

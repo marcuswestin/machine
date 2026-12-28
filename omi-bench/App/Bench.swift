@@ -1,14 +1,6 @@
 import Foundation
 import SwiftUI
 
-protocol LocalEngine: Sendable {
-    var name: String { get }
-    var version: String { get }
-    func status() async -> String
-    func install() async throws
-    func run(_ url: URL) async throws -> [Segment]
-}
-
 @MainActor
 final class ModelProgress: ObservableObject {
     enum Job: Equatable {

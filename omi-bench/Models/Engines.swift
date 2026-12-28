@@ -1,6 +1,16 @@
 import AVFoundation
 import FluidAudio
+#if os(iOS)
 import Speech
+#endif
+
+protocol LocalEngine: Sendable {
+    var name: String { get }
+    var version: String { get }
+    func status() async -> String
+    func install() async throws
+    func run(_ url: URL) async throws -> [Segment]
+}
 
 private enum ModelError: LocalizedError {
     case unavailable, incomplete, noSpeech
@@ -194,6 +204,7 @@ struct ParakeetEngine: LocalEngine {
     }
 }
 
+#if os(iOS)
 struct AppleEngine: LocalEngine {
     let locale: String
     var count: Int? = nil
@@ -272,6 +283,8 @@ struct AppleEngine: LocalEngine {
         return parts
     }
 }
+
+#endif
 
 struct SpeechPart {
     let start: Double
