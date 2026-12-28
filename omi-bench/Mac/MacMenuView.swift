@@ -10,6 +10,17 @@ struct MacMenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !worker.paired {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Pair your iPhone", systemImage: "iphone.and.arrow.forward")
+                        .font(.title2.bold())
+                    Text("Connect both devices to the same Wi-Fi. On your iPhone, open Omi Bench, tap ••• → Processing status, then enter this code under Mac transcription.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    pairingCode
+                }
+                .padding(16)
+                .background(Color.teal.opacity(0.18), in: .rect(cornerRadius: 14))
+            }
             HStack {
                 Label(worker.state, systemImage: "waveform")
                     .font(inMenu ? .headline : .title2)
@@ -29,18 +40,14 @@ struct MacMenuView: View {
             LabeledContent("Processed this session", value: worker.processed.formatted())
             LabeledContent("iCloud folder", value: worker.folder?.lastPathComponent ?? "Choose a folder")
             Divider()
-            HStack {
-                Text("iPhone pairing code")
-                Spacer()
-                Button(showCode ? "Hide" : "Show") { showCode.toggle() }
-                Button("Copy") { NSPasteboard.general.setString(worker.pairingSecret, forType: .string) }
+            if worker.paired {
+                Label("iPhone paired", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                pairingCode
+                Divider()
             }
-            if showCode {
-                Text(worker.pairingSecret).textSelection(.enabled).font(.system(.caption, design: .monospaced))
-            }
-            Divider()
             HStack {
-                if worker.modelStatus == "Download required" {
+                if worker.modelStatus.hasSuffix("required") {
                     Button("Install model") { worker.installModel() }
                 }
                 Button("Choose iCloud folder…") { showingFolder = true }
@@ -52,6 +59,23 @@ struct MacMenuView: View {
         .frame(width: inMenu ? 340 : 440)
         .fileImporter(isPresented: $showingFolder, allowedContentTypes: [.folder]) { result in
             if case let .success(url) = result { worker.chooseFolder(url) }
+        }
+    }
+
+    private var pairingCode: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button(showCode ? "Hide code" : "Show code") { showCode.toggle() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.teal)
+                Button("Copy code") { NSPasteboard.general.setString(worker.pairingSecret, forType: .string) }
+            }
+            if showCode {
+                Text(worker.pairingSecret)
+                    .textSelection(.enabled)
+                    .font(.system(.body, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

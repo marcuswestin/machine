@@ -55,13 +55,37 @@ final class Processing: ObservableObject {
     private var foreground = false
     @Published private(set) var macStatus = "Waiting for work"
     private var macCode = UserDefaults.standard.string(forKey: "MacLink.secret")
+    @Published private(set) var pairing = false
+    @Published private(set) var pairingIssue: String?
     private var nextMacAttempt = Date.distantPast
     var paired: Bool { macCode != nil }
 
     func pairMac(_ code: String?) {
+        guard !pairing else { return }
+        pairingIssue = nil
+        if let code {
+            pairing = true
+            Task {
+                defer { pairing = false }
+                do {
+                    try await MacLinkClient(secret: code).pair()
+                    macCode = code
+                    UserDefaults.standard.set(code, forKey: "MacLink.secret")
+                    nextMacAttempt = .distantPast
+                    macStatus = "Paired over Wi-Fi"
+                    requestRefresh()
+                } catch {
+                    pairingIssue = "Couldn’t reach this Mac. Check the code, Wi-Fi and Local Network access, then try again."
+                }
+            }
+            return
+        }
         if bench.work == "Transcribing on Mac" { bench.cancel() }
-        macCode = code
-        UserDefaults.standard.set(code, forKey: "MacLink.secret")
+        if let macCode {
+            Task { try? await MacLinkClient(secret: macCode).pair(disconnect: true) }
+        }
+        macCode = nil
+        UserDefaults.standard.removeObject(forKey: "MacLink.secret")
         nextMacAttempt = .distantPast
         macStatus = "Waiting for work"
         requestRefresh()

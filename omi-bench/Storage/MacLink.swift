@@ -48,8 +48,10 @@ enum MacLinkWire {
     }
 
     struct Request: Codable, Sendable {
-        let recording: Recording
+        let recording: Recording?
         let audio: Data
+        var challenge: UUID? = nil
+        var disconnect: Bool? = nil
     }
 
     static func key(_ secret: String) throws -> SymmetricKey {
@@ -127,15 +129,18 @@ public final class MacLinkServer: @unchecked Sendable {
     private let key: SymmetricKey
     private let serviceName: String
     private let transcribe: @Sendable (URL, Recording) async throws -> Transcript
+    private let pairingChanged: @Sendable (Bool) async -> Void
     private let queue = DispatchQueue(label: "com.omi.bench.mac-link")
     private var listener: NWListener?
     private var temporaryFiles = Set<URL>()
     private let temporaryFilesLock = NSLock()
 
-    public init(secret: String, transcribe: @escaping @Sendable (URL, Recording) async throws -> Transcript) throws {
+    public init(secret: String, pairingChanged: @escaping @Sendable (Bool) async -> Void = { _ in },
+                transcribe: @escaping @Sendable (URL, Recording) async throws -> Transcript) throws {
         key = try MacLinkWire.key(secret)
         serviceName = MacLinkWire.serviceName(secret)
         self.transcribe = transcribe
+        self.pairingChanged = pairingChanged
     }
 
     public func start() throws {
@@ -180,8 +185,14 @@ public final class MacLinkServer: @unchecked Sendable {
             defer { connection.cancel() }
             do {
                 let request = try MacLinkWire.open(try await link.receiveFrame(), as: MacLinkWire.Request.self, key: key)
-                guard request.audio.count > 0, request.audio.count <= MacLinkWire.maxAudio,
-                      request.recording.duration.isFinite, request.recording.duration > 0 else { throw MacLinkError.invalidAudio }
+                if let challenge = request.challenge, request.recording == nil, request.audio.isEmpty {
+                    await pairingChanged(request.disconnect != true)
+                    try await reply(challenge, on: connection)
+                    return
+                }
+                guard let recording = request.recording, request.audio.count > 0, request.audio.count <= MacLinkWire.maxAudio,
+                      recording.duration.isFinite, recording.duration > 0 else { throw MacLinkError.invalidAudio }
+                await pairingChanged(true)
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("omi-link-\(UUID().uuidString).wav")
                 try request.audio.write(to: url, options: [.atomic])
                 addTemporaryFile(url)
@@ -189,15 +200,19 @@ public final class MacLinkServer: @unchecked Sendable {
                     removeTemporaryFile(url)
                     try? FileManager.default.removeItem(at: url)
                 }
-                let transcript = try await transcribe(url, request.recording)
-                try transcript.validate(for: request.recording)
-                let payload = try MacLinkWire.frame(MacLinkWire.seal(transcript, key: key))
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    connection.send(content: payload, completion: .contentProcessed { error in
-                        if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                    })
-                }
+                let transcript = try await transcribe(url, recording)
+                try transcript.validate(for: recording)
+                try await reply(transcript, on: connection)
             } catch { connection.cancel() }
+        }
+    }
+
+    private func reply<T: Encodable>(_ value: T, on connection: NWConnection) async throws {
+        let payload = try MacLinkWire.frame(MacLinkWire.seal(value, key: key))
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: payload, completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
         }
     }
 }
@@ -213,19 +228,33 @@ public final class MacLinkClient: @unchecked Sendable {
         self.onDiscoveryStatus = onDiscoveryStatus
     }
 
+    public func pair(disconnect: Bool = false) async throws {
+        let challenge = UUID()
+        let request = MacLinkWire.Request(recording: nil, audio: Data(), challenge: challenge, disconnect: disconnect)
+        let reply = try await send(request, timeout: .seconds(4))
+        guard try MacLinkWire.open(reply, as: UUID.self, key: key) == challenge else { throw MacLinkError.invalidMessage }
+    }
+
     public func transcribe(_ recording: Recording, audio: URL) async throws -> Transcript {
         let values = try audio.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard values.isRegularFile == true, let size = values.fileSize, size > 0, size <= MacLinkWire.maxAudio else { throw MacLinkError.invalidAudio }
         let bytes = try Data(contentsOf: audio, options: [.mappedIfSafe])
         guard bytes.count <= MacLinkWire.maxAudio else { throw MacLinkError.invalidAudio }
-        let request = try MacLinkWire.seal(MacLinkWire.Request(recording: recording, audio: bytes), key: key)
+        let reply = try await send(MacLinkWire.Request(recording: recording, audio: bytes), timeout: MacLinkWire.exchangeTimeout)
+        let result = try MacLinkWire.open(reply, as: Transcript.self, key: key)
+        do { try result.validate(for: recording) } catch { throw MacLinkError.invalidTranscript }
+        return result
+    }
+
+    private func send(_ message: MacLinkWire.Request, timeout: Duration) async throws -> Data {
+        let request = try MacLinkWire.seal(message, key: key)
         var lastError: Error = MacLinkError.unavailable
         for _ in 0..<3 {
             var contacted = false
             do {
                 let endpoint = try await withTimeout(MacLinkWire.discoveryTimeout) { [self] in try await self.discover() }
                 contacted = true
-                return try await withTimeout(MacLinkWire.exchangeTimeout) { [self] in try await self.exchange(endpoint: endpoint, request: request, recording: recording) }
+                return try await withTimeout(timeout) { [self] in try await self.exchange(endpoint: endpoint, request: request) }
             } catch {
                 lastError = error
                 if Task.isCancelled { throw CancellationError() }
@@ -280,7 +309,7 @@ public final class MacLinkClient: @unchecked Sendable {
         } onCancel: { browser.cancel() }
     }
 
-    private func exchange(endpoint: NWEndpoint, request: Data, recording: Recording) async throws -> Transcript {
+    private func exchange(endpoint: NWEndpoint, request: Data) async throws -> Data {
         let connection = NWConnection(to: endpoint, using: .tcp)
         let link = MacLinkConnection(connection)
         return try await withTaskCancellationHandler {
@@ -303,9 +332,7 @@ public final class MacLinkClient: @unchecked Sendable {
                     if let error { continuation.resume(throwing: error) } else { continuation.resume() }
                 })
             }
-            let result = try MacLinkWire.open(try await link.receiveFrame(), as: Transcript.self, key: key)
-            do { try result.validate(for: recording) } catch { throw MacLinkError.invalidTranscript }
-            return result
+            return try await link.receiveFrame()
         } onCancel: { connection.cancel() }
     }
 }

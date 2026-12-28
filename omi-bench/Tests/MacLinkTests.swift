@@ -27,7 +27,9 @@ struct MacLinkTests {
         let bytes = Data(repeating: 7, count: 4096)
         try bytes.write(to: audio)
         defer { try? FileManager.default.removeItem(at: audio) }
-        let server = try MacLinkServer(secret: secret) { url, clip in
+        let server = try MacLinkServer(secret: secret, pairingChanged: { paired in
+            #expect(paired)
+        }) { url, clip in
             #expect(clip == recording)
             let received = try Data(contentsOf: url)
             #expect(received == bytes)
@@ -37,6 +39,7 @@ struct MacLinkTests {
         try server.start()
         defer { server.stop() }
         let client = try MacLinkClient(secret: secret)
+        try await client.pair()
         let result = try await client.transcribe(recording, audio: audio)
         #expect(result.engine == "loopback")
     }

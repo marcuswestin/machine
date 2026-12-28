@@ -25,6 +25,7 @@ final class MacWorker: ObservableObject {
     @Published private(set) var pending = 0
     @Published private(set) var modelStatus = "Checking model…"
     @Published private(set) var pairingSecret: String
+    @Published private(set) var paired = UserDefaults.standard.bool(forKey: "MacLink.paired")
     @Published var folder: URL?
 
     private let store: RecordingStore
@@ -102,13 +103,21 @@ final class MacWorker: ObservableObject {
 
     private func startLink() {
         do {
-            let server = try MacLinkServer(secret: pairingSecret) { [weak self] url, recording in
+            let server = try MacLinkServer(secret: pairingSecret, pairingChanged: { [weak self] paired in
+                await self?.setPaired(paired)
+            }) { [weak self] url, recording in
                 guard let self else { throw CancellationError() }
                 return try await self.receive(recording, audio: url)
             }
             try server.start()
             link = server
         } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)" }
+    }
+
+    private func setPaired(_ value: Bool) {
+        guard paired != value else { return }
+        paired = value
+        UserDefaults.standard.set(value, forKey: "MacLink.paired")
     }
 
     private func refresh() async {
