@@ -123,6 +123,36 @@ final class StorageTests: XCTestCase {
         XCTAssertThrowsError(try store.save(complete))
     }
 
+    func testShortPublicationPassResumesAndStagesNewRunsOnce() async throws {
+        let clip = try store.importAudio(audio, source: "User test")
+        _ = try store.importAudio(audio, source: "Synthetic · skipped")
+        let queue = PublicationQueue()
+        try store.selectFolder(root)
+        let expired = try await queue.stagePending(store, until: .distantPast)
+        XCTAssertEqual(expired.staged, 0)
+        XCTAssertFalse(expired.complete)
+        let first = try await queue.stagePending(store, until: .distantFuture)
+        XCTAssertEqual(first.staged, 1)
+        XCTAssertTrue(first.complete)
+        let repeated = try await queue.stagePending(store, until: .distantFuture)
+        XCTAssertEqual(repeated.staged, 0)
+        let run = Transcript(recording: clip, engine: "Fixture", version: "1", elapsed: 1,
+                             segments: [Segment(start: 0, end: 1, speaker: "A", text: "Test")])
+        try store.save(run)
+        let next = try await queue.stagePending(store, until: .distantFuture)
+        XCTAssertEqual(next.staged, 1)
+        let runFolder = root.appendingPathComponent("Omi Recordings")
+            .appendingPathComponent(try store.relativePath(clip)).appendingPathComponent(run.id.uuidString)
+        let file = runFolder.appendingPathComponent("transcript.md")
+        try files.removeItem(at: file)
+        let repaired = try await queue.stagePending(store, until: .distantFuture)
+        XCTAssertEqual(repaired.staged, 1)
+        XCTAssertTrue(files.fileExists(atPath: file.path))
+        try store.stopPublishing()
+        let paused = try await queue.stagePending(store, until: .distantFuture)
+        XCTAssertEqual(paused.staged, 0)
+    }
+
     func testAutomaticCopiesResumeAndStop() async throws {
         let clip = try store.importAudio(audio, source: "User test")
         let synthetic = try store.importAudio(audio, source: "Synthetic · solo")

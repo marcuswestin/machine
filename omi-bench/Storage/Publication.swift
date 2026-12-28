@@ -12,11 +12,71 @@ actor PublicationQueue {
         guard store.selectedFolderName != nil else { return [:] }
         var states = [UUID: SyncStatus]()
         var firstError: Error?
-        for clip in try store.recordings() where id == nil || clip.id == id {
+        let clips = try id.map { [try store.readRecording($0)] } ?? store.recordings()
+        for clip in clips {
+            try Task.checkCancellation()
             guard !clip.source.hasPrefix("Synthetic · ") else { continue }
             do {
                 let state = try store.status(clip)
                 states[clip.id] = state == .pending ? try store.publish(clip) : state
+            } catch { firstError = firstError ?? error }
+        }
+        if let firstError { throw firstError }
+        return states
+    }
+
+    // Resume an interrupted sweep after the last examined recording. Looking
+    // up IDs first keeps a corrupt clip from blocking every later handoff.
+    struct Handoff {
+        var staged = 0
+        var complete = false
+    }
+
+    func stagePending(_ store: RecordingStore, until deadline: Date) throws -> Handoff {
+        var report = Handoff()
+        guard store.selectedFolderName != nil, Date() < deadline else { return report }
+        let cursor = store.root.appendingPathComponent(".publication-cursor")
+        let last = try? String(contentsOf: cursor, encoding: .utf8)
+        let ids = try store.children(store.root).compactMap { UUID(uuidString: $0.lastPathComponent) }
+            .sorted { $0.uuidString < $1.uuidString }
+        let start = ids.firstIndex { $0.uuidString > (last ?? "") } ?? 0
+        var failure: Error?
+        var examined = 0
+        for id in ids[start...] + ids[..<start] {
+            try Task.checkCancellation()
+            guard Date() < deadline, store.selectedFolderName != nil else { break }
+            do {
+                let clip = try store.readRecording(id)
+                if !clip.source.hasPrefix("Synthetic · "), try store.stageMissing(clip) {
+                    report.staged += 1
+                }
+            } catch {
+                failure = failure ?? error
+            }
+            examined += 1
+        }
+        if examined > 0 && examined < ids.count {
+            let lastID = ids[(start + examined - 1) % ids.count]
+            try lastID.uuidString.write(to: cursor, atomically: true, encoding: .utf8)
+        }
+        if let failure { throw failure }
+        report.complete = examined == ids.count
+        return report
+    }
+
+    func syncGroups(_ store: RecordingStore, groups: [SavedGroup]) throws -> [UUID: SyncStatus] {
+        guard store.selectedFolderName != nil else { return [:] }
+        var states = [UUID: SyncStatus]()
+        var firstError: Error?
+        for group in groups {
+            try Task.checkCancellation()
+            do {
+                let ranges = Dictionary(grouping: group.draft.ranges, by: \.recordingID)
+                let clips = try ranges.keys.map { try store.readRecording($0) }
+                guard !clips.contains(where: { $0.source.hasPrefix("Synthetic · ") }) else { continue }
+                let sources = try GroupStore(store).publicationFiles(for: group)
+                states[group.revision] = try store.publishGroup(group.revision, sources: sources,
+                                                                clips: clips, ranges: ranges)
             } catch { firstError = firstError ?? error }
         }
         if let firstError { throw firstError }
@@ -98,12 +158,12 @@ extension RecordingStore {
         return value + " · " + recording.id.uuidString
     }
 
-    private func withFolder<T>(_ action: (URL) throws -> T) throws -> T {
+    func withFolder<T>(create: Bool = true, _ action: (URL) throws -> T) throws -> T {
         guard selectedFolderName != nil else { throw StoreError.noFolder }
         if !customFolder {
             guard let container = files.url(forUbiquityContainerIdentifier: nil) else { throw StoreError.driveOffline }
             let documents = container.appendingPathComponent("Documents", isDirectory: true)
-            try files.createDirectory(at: documents, withIntermediateDirectories: true)
+            if create { try files.createDirectory(at: documents, withIntermediateDirectories: true) }
             return try action(documents)
         }
         var stale = false
@@ -144,26 +204,105 @@ extension RecordingStore {
         try withFolder { folder in
             try coordinateExport(folder) { target in
                 let destination = target.appendingPathComponent(path, isDirectory: true)
-                try files.createDirectory(at: destination, withIntermediateDirectories: true)
-                for item in try children(directory(recording.id)) {
-                    let final = destination.appendingPathComponent(item.lastPathComponent)
-                    if files.fileExists(atPath: final.path) {
-                        guard files.contentsEqual(atPath: item.path, andPath: final.path) else {
-                            throw StoreError.conflict
-                        }
-                        continue
-                    }
-                    // Commit a complete file or run directory under its stable name.
-                    let stage = destination.appendingPathComponent(".\(UUID()).partial")
-                    try files.copyItem(at: item, to: stage)
-                    guard files.contentsEqual(atPath: item.path, andPath: stage.path) else {
-                        throw StoreError.conflict
-                    }
-                    try files.moveItem(at: stage, to: final)
-                }
+                try copyRecording(recording, to: destination)
             }
         }
         return try status(recording)
+    }
+
+    fileprivate func stageMissing(_ recording: Recording) throws -> Bool {
+        let path = try relativePath(recording)
+        let local = directory(recording.id)
+        let missing = try withFolder { folder in
+            try missingFiles(local, at: folder.appendingPathComponent(path))
+        }
+        guard !missing.isEmpty else { return false }
+        _ = try results(recording)
+        try withFolder { folder in
+            try coordinateExport(folder) { target in
+                let destination = target.appendingPathComponent(path)
+                for name in missing {
+                    try Task.checkCancellation()
+                    let output = destination.appendingPathComponent(name)
+                    try files.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try copyImmutable(local.appendingPathComponent(name), to: output)
+                }
+            }
+        }
+        return true
+    }
+
+    private func missingFiles(_ local: URL, at destination: URL) throws -> [String] {
+        var missing = [String]()
+        for item in try children(local) {
+            let name = item.lastPathComponent
+            let output = destination.appendingPathComponent(name)
+            if !files.fileExists(atPath: output.path) {
+                missing.append(name)
+            } else if try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                missing += try missingFiles(item, at: output).map { name + "/" + $0 }
+            }
+        }
+        return missing
+    }
+
+    private func copyRecording(_ recording: Recording, to destination: URL) throws {
+        try files.createDirectory(at: destination, withIntermediateDirectories: true)
+        for item in try children(directory(recording.id)) {
+            try copyImmutable(item, to: destination.appendingPathComponent(item.lastPathComponent))
+        }
+    }
+
+    private func copyImmutable(_ item: URL, to final: URL) throws {
+        if files.fileExists(atPath: final.path) {
+            guard files.contentsEqual(atPath: item.path, andPath: final.path) else { throw StoreError.conflict }
+            return
+        }
+        // Commit a complete file or run directory under its stable name.
+        let stage = final.deletingLastPathComponent().appendingPathComponent(".\(UUID()).partial")
+        try files.copyItem(at: item, to: stage)
+        guard files.contentsEqual(atPath: item.path, andPath: stage.path) else { throw StoreError.conflict }
+        try files.moveItem(at: stage, to: final)
+    }
+
+    fileprivate func publishGroup(_ revisionID: UUID, sources: (revision: URL, insights: URL?),
+                                  clips: [Recording], ranges: [UUID: [SourceRange]]) throws -> SyncStatus {
+        var status = SyncStatus.uploaded
+        try withFolder { folder in
+            try coordinateExport(folder) { target in
+                // A source can arrive before its transcript. Finish missing copies
+                // inside the same coordination as the revision, even during upload.
+                for clip in clips {
+                    try Task.checkCancellation()
+                    let runs = Set(try results(clip).filter { $0.failure == nil }.map(\.id))
+                    guard let parts = ranges[clip.id], parts.allSatisfy({
+                        $0.end <= clip.duration && ($0.runID.map(runs.contains) ?? true)
+                    }) else { throw StoreError.invalidResult }
+                    let destination = target.appendingPathComponent(try relativePath(clip))
+                    let local = directory(clip.id)
+                    let required = ["metadata.json", "audio.wav"] + Set(parts.compactMap(\.runID)).map(\.uuidString)
+                    if required.allSatisfy({ files.fileExists(atPath: destination.appendingPathComponent($0).path) }) {
+                        for name in required {
+                            try copyImmutable(local.appendingPathComponent(name), to: destination.appendingPathComponent(name))
+                        }
+                    } else {
+                        try copyRecording(clip, to: destination)
+                    }
+                }
+                let destination = target.appendingPathComponent("Groups/\(revisionID)", isDirectory: true)
+                try files.createDirectory(at: destination, withIntermediateDirectories: true)
+                let revision = destination.appendingPathComponent("revision.json")
+                try copyImmutable(sources.revision, to: revision)
+                status = try uploadStatus(of: sources.revision, at: revision)
+                if let insights = sources.insights {
+                    let analysis = destination.appendingPathComponent("insights.json")
+                    try copyImmutable(insights, to: analysis)
+                    let uploaded = try uploadStatus(of: insights, at: analysis)
+                    if status == .uploaded || uploaded == .pending { status = uploaded }
+                }
+            }
+        }
+        return status
     }
 
     public func status(_ recording: Recording) throws -> SyncStatus {
