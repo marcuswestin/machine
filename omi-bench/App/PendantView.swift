@@ -183,11 +183,11 @@ struct PendantView: View {
                         ))
                         .disabled(!bridge.automatic && (bridge.capturing || bridge.draining))
                         if bridge.automatic {
-                            Button("Check for new audio") { bridge.syncNow() }
-                                .disabled(!bridge.connected || bridge.draining)
                             ReleaseControl(enabled: bridge.releaseBackedUp, blocker: bridge.releaseBlocker,
                                            status: bridge.releaseStatus, confirming: $confirmingRelease,
                                            change: bridge.setReleaseBackedUp)
+                            Button("Check for new audio") { bridge.syncNow() }
+                                .disabled(!bridge.connected || bridge.draining)
                         }
                     } footer: {
                         Text("Automatic import copies new recordings. Freeing space also imports older audio and removes verified backups from the pendant. Disconnect or forget to turn both off.")

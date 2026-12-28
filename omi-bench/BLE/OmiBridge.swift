@@ -1254,7 +1254,8 @@ final class OmiBridge: NSObject, ObservableObject {
         try spool.saveRelease(release)
         self.release = release
         record(.releaseVerified, records: count, head: current.read)
-        releaseStatus = "Freed \(count) backed-up records from the pendant."
+        let time = Date().formatted(date: .omitted, time: .standard)
+        releaseStatus = "Freed \(count.formatted()) backed-up records from the pendant at \(time)."
         nextReleaseCheck = .distantPast
     }
 
