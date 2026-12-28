@@ -10,11 +10,10 @@ enum MacDriveFolder {
         let bundle = UserDefaults.standard.string(forKey: iosBundleKey)
             ?? Bundle.main.object(forInfoDictionaryKey: iosBundleKey) as? String
         guard let bundle, !bundle.isEmpty else { return nil }
-        let root = FileManager.default.homeDirectoryForCurrentUser
+        return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Mobile Documents")
             .appendingPathComponent("iCloud~" + bundle.replacingOccurrences(of: ".", with: "~"))
             .appendingPathComponent("Documents", isDirectory: true)
-        return root.appendingPathComponent("Omi Recordings", isDirectory: true)
     }
 }
 

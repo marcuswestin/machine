@@ -9,6 +9,5 @@
   <key>CFBundleVersion</key><string>1</string>
   <key>NSLocalNetworkUsageDescription</key><string>Receive audio from your paired iPhone for local transcription.</string>
   <key>NSBonjourServices</key><array><string>_omibench._tcp</string></array>
-  <key>LSUIElement</key><true/>
   <key>OMI_IOS_BUNDLE_IDENTIFIER</key><string>$(OMI_IOS_BUNDLE_IDENTIFIER)</string>
 </dict></plist>
