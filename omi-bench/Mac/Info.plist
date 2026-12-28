@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>Omi Bench</string>
+  <key>CFBundleIdentifier</key><string>local.omibench.mac</string>
+  <key>CFBundleName</key><string>Omi Bench</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Receive audio from your paired iPhone for local transcription.</string>
+  <key>NSBonjourServices</key><array><string>_omibench._tcp</string></array>
+  <key>LSUIElement</key><true/>
+  <key>OMI_IOS_BUNDLE_IDENTIFIER</key><string>$(OMI_IOS_BUNDLE_IDENTIFIER)</string>
+</dict></plist>

@@ -1,0 +1,171 @@
+import Foundation
+import SwiftUI
+
+/// Locates the iCloud Drive Documents directory used by the signed iPhone app.
+/// The Mac app never assumes its own bundle identifier is the iCloud container.
+enum MacDriveFolder {
+    static let iosBundleKey = "OMI_IOS_BUNDLE_IDENTIFIER"
+
+    static var defaultFolder: URL? {
+        let bundle = UserDefaults.standard.string(forKey: iosBundleKey)
+            ?? Bundle.main.object(forInfoDictionaryKey: iosBundleKey) as? String
+        guard let bundle, !bundle.isEmpty else { return nil }
+        let root = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents")
+            .appendingPathComponent("iCloud~" + bundle.replacingOccurrences(of: ".", with: "~"))
+            .appendingPathComponent("Documents", isDirectory: true)
+        return root.appendingPathComponent("Omi Recordings", isDirectory: true)
+    }
+}
+
+@MainActor
+final class MacWorker: ObservableObject {
+    @Published private(set) var state = "Starting"
+    @Published private(set) var detail = ""
+    @Published private(set) var processed = 0
+    @Published private(set) var pending = 0
+    @Published private(set) var modelStatus = "Checking model…"
+    @Published private(set) var pairingSecret: String
+    @Published var folder: URL?
+
+    private let store: RecordingStore
+    private let engine = ParakeetEngine()
+    private var loop: Task<Void, Never>?
+    private var link: MacLinkServer?
+    private var driveJobs: [(clip: Recording, folder: URL)] = []
+    private var busy = false
+    private var waitingForPhone = 0
+    private var installing = false
+    private var lastDriveScan = Date.distantPast
+
+    init() throws {
+        store = try RecordingStore(root: URL.applicationSupportDirectory.appendingPathComponent("Omi Bench Mac"))
+        let defaults = UserDefaults.standard
+        let secret = defaults.string(forKey: "MacLink.secret") ?? UUID().uuidString
+        defaults.set(secret, forKey: "MacLink.secret")
+        pairingSecret = secret
+        folder = defaults.string(forKey: "MacLink.folder").map { URL(fileURLWithPath: $0) } ?? MacDriveFolder.defaultFolder
+    }
+
+    func start() {
+        guard loop == nil else { return }
+        state = "Watching"
+        loop = Task { [weak self] in
+            guard let self else { return }
+            await SpeakerModel.cache.setForeground(true)
+            while !Task.isCancelled {
+                if !installing { modelStatus = await engine.status() }
+                if modelStatus == "Installed" {
+                    if link == nil { startLink() }
+                    await refresh()
+                    if !busy && waitingForPhone == 0 && !driveJobs.isEmpty {
+                        await processNext()
+                        continue
+                    }
+                }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
+    }
+
+    func stop() {
+        loop?.cancel()
+        loop = nil
+        link?.stop()
+        link = nil
+        state = "Stopped"
+    }
+
+    func installModel() {
+        guard !busy, !installing else { return }
+        installing = true
+        busy = true
+        modelStatus = "Downloading model…"
+        Task { @MainActor in
+            defer { busy = false; installing = false }
+            do {
+                try await engine.install()
+                modelStatus = await engine.status()
+            } catch {
+                detail = "Model download: " + error.localizedDescription
+                modelStatus = "Download required"
+            }
+        }
+    }
+
+    func chooseFolder(_ url: URL) {
+        folder = url
+        driveJobs.removeAll()
+        pending = 0
+        lastDriveScan = .distantPast
+        UserDefaults.standard.set(url.path, forKey: "MacLink.folder")
+    }
+
+    private func startLink() {
+        do {
+            let server = try MacLinkServer(secret: pairingSecret) { [weak self] url, recording in
+                guard let self else { throw CancellationError() }
+                return try await self.receive(recording, audio: url)
+            }
+            try server.start()
+            link = server
+        } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)" }
+    }
+
+    private func refresh() async {
+        guard let folder, Date().timeIntervalSince(lastDriveScan) >= 20 else { return }
+        lastDriveScan = Date()
+        let store = self.store
+        do {
+            let jobs = try await Task.detached { try store.remoteJobs(in: folder) }.value
+            guard self.folder == folder else { return }
+            driveJobs = jobs
+            pending = jobs.count
+        } catch {
+            detail = "iCloud: \(error.localizedDescription)"
+        }
+    }
+
+    private func processNext() async {
+        let job = driveJobs.removeFirst()
+        pending = driveJobs.count
+        busy = true
+        state = "Transcribing from iCloud"
+        defer { busy = false; state = "Watching" }
+        do {
+            let run = try await transcribe(recording: job.clip, audio: job.folder.appendingPathComponent("audio.wav"))
+            let store = self.store
+            try await Task.detached { try store.publishRemote(run, for: job.clip, in: job.folder) }.value
+            processed += 1
+            detail = "Published to iCloud"
+        } catch { detail = "iCloud: \(error.localizedDescription)" }
+    }
+
+    private func receive(_ clip: Recording, audio: URL) async throws -> Transcript {
+        waitingForPhone += 1
+        defer { waitingForPhone -= 1 }
+        while busy { try await Task.sleep(for: .milliseconds(100)) }
+        busy = true
+        state = "Transcribing from iPhone"
+        defer { busy = false; state = "Watching" }
+        let run = try await transcribe(recording: clip, audio: audio)
+        processed += 1
+        detail = "Sent to iPhone"
+        return run
+    }
+
+    private func transcribe(recording: Recording, audio: URL) async throws -> Transcript {
+        let started = ProcessInfo.processInfo.systemUptime
+        let segments: [Segment]
+        do { segments = try await engine.run(audio) }
+        catch ModelError.noSpeech {
+            return Transcript(recording: recording, engine: engine.name, version: engine.version,
+                              elapsed: ProcessInfo.processInfo.systemUptime - started, segments: [],
+                              failure: ModelError.noSpeech.localizedDescription)
+        }
+        let run = Transcript(recording: recording, engine: engine.name, version: engine.version,
+                             elapsed: ProcessInfo.processInfo.systemUptime - started, segments: segments)
+        try run.validate(for: recording)
+        return run
+    }
+}

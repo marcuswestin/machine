@@ -1,0 +1,45 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  objectVersion = 77;
+  objects = {
+    100000000000000000000001 = { isa = PBXProject; attributes = { LastUpgradeCheck = 2600; }; buildConfigurationList = 100000000000000000000020; compatibilityVersion = "Xcode 3.2"; developmentRegion = en; mainGroup = 100000000000000000000002; packageReferences = (100000000000000000000030,); productRefGroup = 100000000000000000000003; targets = (100000000000000000000004,); };
+    100000000000000000000002 = { isa = PBXGroup; children = (100000000000000000000010,100000000000000000000011,100000000000000000000012,100000000000000000000013,100000000000000000000014,100000000000000000000015,100000000000000000000016,100000000000000000000003); sourceTree = "<group>"; };
+    100000000000000000000003 = { isa = PBXGroup; children = (100000000000000000000005,); name = Products; sourceTree = "<group>"; };
+    100000000000000000000004 = { isa = PBXNativeTarget; buildConfigurationList = 100000000000000000000021; buildPhases = (100000000000000000000006,100000000000000000000007,100000000000000000000008); name = OmiBenchMac; packageProductDependencies = (100000000000000000000032,); productName = OmiBenchMac; productReference = 100000000000000000000005; productType = "com.apple.product-type.application"; };
+    100000000000000000000005 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = OmiBenchMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    100000000000000000000006 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000101,100000000000000000000102,100000000000000000000103,100000000000000000000105,100000000000000000000106,100000000000000000000107,100000000000000000000110,100000000000000000000111,100000000000000000000112); runOnlyForDeploymentPostprocessing = 0; };
+    100000000000000000000007 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000108,); runOnlyForDeploymentPostprocessing = 0; };
+    100000000000000000000008 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    100000000000000000000010 = { isa = PBXGroup; children = (100000000000000000000201,100000000000000000000202,100000000000000000000203); name = Mac; path = .; sourceTree = "<group>"; };
+    100000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/RecordingStore.swift; sourceTree = "<group>"; };
+    100000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/Transcript.swift; sourceTree = "<group>"; };
+    100000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/Audio.swift; sourceTree = "<group>"; };
+    100000000000000000000014 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/MacLink.swift; sourceTree = "<group>"; };
+    100000000000000000000015 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Models/Engines.swift; sourceTree = "<group>"; };
+    100000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+    100000000000000000000017 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Storage/RemoteTranscripts.swift; sourceTree = "<group>"; };
+    100000000000000000000020 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000022,100000000000000000000023); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+    100000000000000000000021 = { isa = XCConfigurationList; buildConfigurations = (100000000000000000000024,100000000000000000000025); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+    100000000000000000000022 = { isa = XCBuildConfiguration; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 15.0; SWIFT_VERSION = 5.0; }; name = Debug; };
+    100000000000000000000023 = { isa = XCBuildConfiguration; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 15.0; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; }; name = Release; };
+    100000000000000000000024 = { isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = local.omibench.mac; PRODUCT_NAME = OmiBenchMac; SWIFT_VERSION = 5.0; MACOSX_DEPLOYMENT_TARGET = 15.0; CODE_SIGNING_ALLOWED = NO; }; name = Debug; };
+    100000000000000000000025 = { isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = local.omibench.mac; PRODUCT_NAME = OmiBenchMac; SWIFT_VERSION = 5.0; MACOSX_DEPLOYMENT_TARGET = 15.0; CODE_SIGNING_ALLOWED = NO; }; name = Release; };
+    100000000000000000000030 = { isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/FluidInference/FluidAudio.git"; requirement = { kind = revision; revision = 7e73ea3099706a21cf06e478c4440d1e9cdd0830; }; };
+    100000000000000000000032 = { isa = XCSwiftPackageProductDependency; package = 100000000000000000000030; productName = FluidAudio; };
+    100000000000000000000101 = { isa = PBXBuildFile; fileRef = 100000000000000000000201; };
+    100000000000000000000102 = { isa = PBXBuildFile; fileRef = 100000000000000000000202; };
+    100000000000000000000103 = { isa = PBXBuildFile; fileRef = 100000000000000000000203; };
+    100000000000000000000105 = { isa = PBXBuildFile; fileRef = 100000000000000000000011; };
+    100000000000000000000106 = { isa = PBXBuildFile; fileRef = 100000000000000000000012; };
+    100000000000000000000107 = { isa = PBXBuildFile; fileRef = 100000000000000000000013; };
+    100000000000000000000110 = { isa = PBXBuildFile; fileRef = 100000000000000000000014; };
+    100000000000000000000111 = { isa = PBXBuildFile; fileRef = 100000000000000000000015; };
+    100000000000000000000112 = { isa = PBXBuildFile; fileRef = 100000000000000000000017; };
+    100000000000000000000108 = { isa = PBXBuildFile; productRef = 100000000000000000000032; };
+    100000000000000000000201 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmiBenchMac.swift; sourceTree = "<group>"; };
+    100000000000000000000202 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMenuView.swift; sourceTree = "<group>"; };
+    100000000000000000000203 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacWorker.swift; sourceTree = "<group>"; };
+  };
+  rootObject = 100000000000000000000001;
+}

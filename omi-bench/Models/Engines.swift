@@ -12,7 +12,7 @@ protocol LocalEngine: Sendable {
     func run(_ url: URL) async throws -> [Segment]
 }
 
-private enum ModelError: LocalizedError {
+enum ModelError: LocalizedError {
     case unavailable, incomplete, noSpeech
 
     var errorDescription: String? {
