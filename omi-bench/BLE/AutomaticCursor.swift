@@ -10,6 +10,16 @@ struct AutomaticCursor: Codable, Equatable {
     // Keep the sequential frontier separate from short samples near the writer.
     // Missing in older cursors. Every sample is a standalone one-window session.
     private var copiedAhead: [CopiedWindow]?
+    // Persist the exact authorized transfer before committing any windows.
+    // Older cursors have no pending batch.
+    private var pending: Batch?
+
+    private struct Batch: Codable, Equatable {
+        let session: UUID
+        let info: RingInfo
+        let start, end: UInt64
+        let latest: Bool
+    }
 
     private struct CopiedWindow: Codable, Equatable {
         let start, end: UInt64
@@ -96,7 +106,7 @@ struct AutomaticCursor: Codable, Equatable {
         if latest {
             guard range.start > next, range.start >= (copiedAhead?.last?.end ?? next),
                   let session = UUID(uuidString: url.deletingLastPathComponent().lastPathComponent),
-                  url.deletingLastPathComponent() == spool.raw(session),
+                  url.deletingLastPathComponent().standardizedFileURL.path == spool.raw(session).standardizedFileURL.path,
                   url.lastPathComponent == "00000000000000000000" else { throw RingError.changed }
             let saved = CopiedWindow(start: range.start, end: range.end, session: session, sha256: receipt.sha256)
             if copiedAhead == nil { copiedAhead = [] }
@@ -108,6 +118,44 @@ struct AutomaticCursor: Codable, Equatable {
             next = range.end
             consume(upTo: next)
         }
+    }
+
+    mutating func beginBatch(in spool: Spool, info: RingInfo, range: RingRead,
+                             session: UUID, latest: Bool) throws {
+        guard pending == nil, info.ring == ring, range.start >= info.read, range.end <= info.write,
+              latest ? range.start > next && range.windowCount == 1 : range.start == next else {
+            throw RingError.changed
+        }
+        pending = Batch(session: session, info: info, start: range.start, end: range.end, latest: latest)
+        try spool.saveCursor(self)
+    }
+
+    mutating func finishBatch(in spool: Spool) throws {
+        pending = nil
+        try spool.saveCursor(self)
+    }
+
+    mutating func recoverBatch(in spool: Spool) throws {
+        guard let batch = pending else { return }
+        let range = try RingRead.batch(start: batch.start, end: batch.end)
+        let path = spool.raw(batch.session)
+        let chunks = spool.store.files.fileExists(atPath: path.path) ? try spool.chunks(batch.session) : []
+        guard chunks.count <= AutomaticPass.windowsPerClip, !batch.latest || range.windowCount == 1 else {
+            throw RingError.changed
+        }
+        // The session can include earlier, already committed batches. Only
+        // replay the contiguous suffix covered by this saved authorization.
+        var start = range.start
+        for url in chunks {
+            let receipt = try spool.index(url)
+            guard let end = receipt.end else { throw RingError.changed }
+            if end <= range.start { continue }
+            let nextEnd = start + min(RingRead.window, range.end - start)
+            let part = try RingRead(start: start, end: nextEnd)
+            try confirm(url, spool: spool, info: batch.info, range: part, latest: batch.latest)
+            start = nextEnd
+        }
+        try finishBatch(in: spool)
     }
 
     // Refuse to skip an out-of-order sample if its session is missing,
@@ -138,8 +186,9 @@ extension Spool {
 
     func loadCursor() throws -> AutomaticCursor? {
         guard store.files.fileExists(atPath: automaticURL.path) else { return nil }
-        let cursor = try JSONDecoder().decode(AutomaticCursor.self, from: Data(contentsOf: automaticURL))
+        var cursor = try JSONDecoder().decode(AutomaticCursor.self, from: Data(contentsOf: automaticURL))
         try cursor.verifyCopiedWindows(in: self)
+        try cursor.recoverBatch(in: self)
         return cursor
     }
 

@@ -82,11 +82,12 @@ struct Spool {
     // each receipt independently replayable by existing installations.
     func saveBatch(_ data: Data, cursor: inout AutomaticCursor, info: RingInfo, range: RingRead,
                    session: UUID, latest: Bool) throws {
-        guard cursor.ring == info.ring, !latest || range.windowCount == 1 else { throw RingError.changed }
+        guard data.count == Int(range.end - range.start) * RingInfo.bytes else { throw RingError.changed }
+        try cursor.beginBatch(in: self, info: info, range: range, session: session, latest: latest)
         try saveWindows(data, device: cursor.device, info: info, range: range, session: session) { url, part in
             try cursor.confirm(url, spool: self, info: info, range: part, latest: latest)
         }
-        try saveCursor(cursor)
+        try cursor.finishBatch(in: self)
     }
 
     // Older gaps share the same durable receipts, but must leave the live cursor alone.

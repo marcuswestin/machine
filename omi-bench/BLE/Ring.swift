@@ -91,7 +91,7 @@ struct PendantMuteFeedback {
     }
 }
 
-struct RingInfo {
+struct RingInfo: Codable, Equatable {
     static let bytes = 444
     let read, write, dropped, ring: UInt64
     let capacity: UInt32

@@ -135,3 +135,4 @@
 - 2026-12-28 17:01 EST · Custody test review · Checked import, recovery, release, restore and voice tests against the active app. Retained checks for independent failure modes.
 - 2026-12-28 17:01 EST · Library test review · Checked navigation, scrolling, playback, messages and search. Retained route recovery and speaker attribution checks.
 - 2026-12-28 17:01 EST · Integration · Removed retired bookmark and topic grouping paths, pruned empty-search and duplicate checks, and scoped simulator assertions to relevant screens. Passed 191 host tests, 11 BLE fixtures and 18 dark-mode launches. Signed relaunch resumed imports.
+- 2026-12-28 17:04 EST · Import recovery · Persisted the authorized batch before writing windows. Verified restart after each window and recovery of newer samples with 193 host tests. Signed relaunch resumed automatic polling.

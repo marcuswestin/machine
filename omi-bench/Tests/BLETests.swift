@@ -195,6 +195,45 @@ final class BLETests: XCTestCase {
         XCTAssertEqual(receipts.map(\.end), [52, 88, 124, 160])
     }
 
+    func testInterruptedBatchResumesAfterEachDurableWindow() throws {
+        for committed in 0...4 {
+            let storage = try spool()
+            let session = UUID()
+            let ring = try info(write: 200, capacity: 500)
+            var cursor = try AutomaticCursor(device: device, info: info())
+            let first = try RingRead(start: 16, end: 52)
+            let payload = (0..<36).reduce(into: Data()) { data, _ in data.append(record()) }
+            try storage.saveBatch(payload, cursor: &cursor, info: ring, range: first, session: session, latest: false)
+            let batch = try RingRead.batch(start: 52, end: 196)
+            try cursor.beginBatch(in: storage, info: ring, range: batch, session: session, latest: false)
+            for index in 0..<committed {
+                _ = try storage.save(payload, device: device, info: ring, start: 52 + UInt64(index) * 36, session: session)
+            }
+            let reopened = try Spool(storage.root)
+            var restored = try XCTUnwrap(reopened.loadCursor())
+            let expected = 52 + UInt64(committed) * 36
+            XCTAssertEqual(restored.next, expected)
+            XCTAssertEqual(try reopened.loadCursor(), restored)
+            XCTAssertEqual(try restored.read(device: device, info: ring, limit: 200)?.start, expected)
+            XCTAssertNotNil(try reopened.render(session))
+        }
+    }
+
+    func testInterruptedSampleDoesNotAdvanceSequentialCursor() throws {
+        let storage = try spool()
+        var cursor = try AutomaticCursor(device: device, info: info())
+        let ring = try info(write: 908, capacity: 2000)
+        let sample = try XCTUnwrap(cursor.latestRead(device: device, info: ring))
+        let session = UUID()
+        try cursor.beginBatch(in: storage, info: ring, range: sample, session: session, latest: true)
+        let data = (0..<36).reduce(into: Data()) { bytes, _ in bytes.append(record()) }
+        _ = try storage.save(data, device: device, info: ring, start: sample.start, session: session)
+        let restored = try XCTUnwrap(storage.loadCursor())
+        XCTAssertEqual(restored.next, 16)
+        XCTAssertNil(try restored.latestRead(device: device, info: ring))
+        XCTAssertEqual(restored.pendingRecords(in: ring), 856)
+    }
+
     func testUnsolicitedControlNotificationsNeverEnterARead() throws {
         for opcode: UInt8 in [3, 4, 5, 6] {
             XCTAssertTrue(RingRead.unsolicited(opcode, busy: false, idle: true))

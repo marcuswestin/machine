@@ -1426,6 +1426,17 @@ final class OmiBridge: NSObject, ObservableObject {
                                     session: session, latest: samplingLatest)
             } catch {
                 record(.saveFailed)
+                // A retry on the same connection needs the same recovery as a relaunch.
+                do {
+                    guard let saved = try spool.loadCursor(), saved.device == peer.identifier else {
+                        throw RingError.changed
+                    }
+                    self.cursor = saved
+                } catch {
+                    automatic = false
+                    self.cursor = nil
+                    throw error
+                }
                 throw error
             }
             savedRecords += Int(range.end - range.start)
