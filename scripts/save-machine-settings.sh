@@ -12,6 +12,9 @@ if [[ ! -t 0 ]]; then
   printf 'Run just import-from-machine in an interactive terminal.\n' >&2
   exit 2
 fi
+if [[ "$scope" == thaw ]]; then
+  exec bash scripts/export-thaw.sh
+fi
 
 printf 'Existing repo changes (left in place):\n'
 git status --short
@@ -43,7 +46,7 @@ fi
 if [[ "$scope" == all || "$scope" == web-apps ]]; then
   bun scripts/safari-web-apps.ts capture
 fi
-if [[ "$scope" == all || "$scope" == thaw ]]; then
+if [[ "$scope" == all ]]; then
   bash scripts/export-thaw.sh
 fi
 if [[ "$scope" == all || "$scope" == raycast ]]; then

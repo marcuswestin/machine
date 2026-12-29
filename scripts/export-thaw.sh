@@ -4,7 +4,8 @@ set -euo pipefail
 
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 destination="${repo_dir}/config/thaw/profile.json"
-suggested="${HOME}/Desktop/Thaw Profiles.json"
+profile_name="Ro Machine Current"
+suggested="${HOME}/Desktop/${profile_name}.json"
 source="${1:-}"
 export_marker=""
 
@@ -12,37 +13,17 @@ if [[ -z "$source" ]]; then
   export_marker="$(mktemp)"
   trap 'rm -f "$export_marker"' EXIT
   cat <<EOF
-Export the CURRENT Thaw configuration
-
-1. Open Thaw Settings > Profiles.
-2. Enter a profile name and choose Save Current. If reusing a profile,
-   choose Update > Update All first, so it includes today's layout AND settings.
-3. In that profile's more-actions menu (...), choose Export, or choose
-   Export Profiles if the menu is unavailable. A multi-profile file will
-   prompt you to choose one profile for the repo.
-4. Save as: $suggested
-   (Cmd-Shift-G in the save dialog lets you type the folder. Thaw remembers
-   the last folder used, so check where it actually saves.)
-
-Two separate files (no symlink):
-  Handoff (Thaw writes):  $suggested
-  Repo copy (we write):   $destination
-After you press Enter, this recipe reads the handoff file, keeps the one profile
-you pick, sorts its keys, and overwrites the repo copy. The handoff file is left
-untouched; delete it whenever you like. At the Desktop path, only a file newer
-than this prompt is accepted, so an older export there is never reused.
-
-Then review git diff -- config/thaw/profile.json before committing (profiles
-can include custom names, display identifiers, and automation settings), and
-run just apply-to-machine to open the guided Thaw import/apply step.
-
+1. Open Thaw Settings → Profiles.
+2. Next to $profile_name, click … → Update from Menu Bar.
+3. Click … → Export.
+4. Save as $profile_name.json on your Desktop.
 EOF
   if [[ ! -t 0 ]]; then
-    printf 'After exporting, tell Codex it is ready and where you saved the file.\n'
-    printf 'Or run: just import-from-machine thaw\n'
+    printf 'Import the saved file with just export-thaw "%s".\n' "$suggested"
     exit 0
   fi
-  printf 'Press Enter when the Desktop export is complete, enter another path, or type skip: '
+  open "thaw://open-settings"
+  printf '\nPress Enter after saving, or type skip: '
   IFS= read -r source
   if [[ "$source" == skip ]]; then
     printf 'Thaw export skipped; the repo profile was not changed.\n'
@@ -50,9 +31,8 @@ EOF
   fi
   source="${source:-$suggested}"
   if [[ "$source" == "$suggested" && ! "$source" -nt "$export_marker" ]]; then
-    printf 'No new Thaw Profiles.json was found on Desktop. Check the save dialog folder, then enter the new export path: '
-    IFS= read -r source
-    [[ -n "$source" ]] || { printf 'A fresh Thaw export path is required.\n' >&2; exit 1; }
+    printf 'Save a fresh copy of %s and try again.\n' "$suggested" >&2
+    exit 1
   fi
 fi
 
@@ -64,26 +44,13 @@ fi
 scratch="$(mktemp -d)"
 output_tmp=""
 trap 'rm -rf "$scratch"; if [[ -n "$output_tmp" ]]; then rm -f "$output_tmp"; fi; if [[ -n "$export_marker" ]]; then rm -f "$export_marker"; fi' EXIT
-cat < "$source" > "$scratch/input.json"
-
-# Export Profiles... can include several profiles. Keep exactly the one the
-# user wants to replicate on another Mac.
-entry_count="$(jq -er 'select(.version == 1 and (.entries | type == "array")) | .entries | length' "$scratch/input.json")"
-if (( entry_count > 1 )); then
-  if [[ ! -t 0 ]]; then
-    printf 'Export contains %s profiles. Run just import-from-machine thaw in a terminal to select one.\n' "$entry_count" >&2
-    exit 1
-  fi
-  printf 'The native export contains %s profiles. Select one for the repo:\n' "$entry_count"
-  jq -r '.entries | to_entries[] | "  \(.key + 1). \(.value.profile.name)"' "$scratch/input.json"
-  printf 'Profile number: '
-  IFS= read -r profile_number
-  if [[ ! "$profile_number" =~ ^[1-9][0-9]*$ ]] || (( profile_number > entry_count )); then
-    printf 'Choose a number from 1 to %s.\n' "$entry_count" >&2
-    exit 1
-  fi
-  jq --argjson index "$((profile_number - 1))" '{version, entries: [.entries[$index]]}' "$scratch/input.json" > "$scratch/selected.json"
-  mv "$scratch/selected.json" "$scratch/input.json"
+if ! jq -e --arg name "$profile_name" '
+  select(.version == 1 and (.entries | type == "array"))
+  | .entries |= map(select(.profile.name == $name))
+  | select(.entries | length == 1)
+' "$source" > "$scratch/input.json"; then
+  printf 'Expected exactly one "%s" profile in %s.\n' "$profile_name" "$source" >&2
+  exit 1
 fi
 
 # Thaw 3 native exports wrap profiles as {version: 1, entries: [{profile: ...}]}.
@@ -114,5 +81,4 @@ jq --sort-keys . "$scratch/input.json" > "$output_tmp"
 chmod 0644 "$output_tmp"
 mv -f -- "$output_tmp" "$destination"
 output_tmp=""
-printf 'Saved Thaw profile export: %s\n' "$destination"
-printf 'Review with: git diff -- config/thaw/profile.json (or open it if newly added).\n'
+printf 'Imported %s into config/thaw/profile.json.\n' "$profile_name"

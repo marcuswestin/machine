@@ -111,9 +111,11 @@ and click Add. If Safari redirects or macOS denies access, use File > Add to
 Dock on the intended page. The script checks the resulting name and URL.
 Partial apply and `just diff settings` only report missing apps.
 
-For Thaw, save the live layout and configuration into a profile before export.
-The global **Export Profiles** action can include several profiles;
-`just import-from-machine thaw` asks which one to keep in the repo. Thaw
+Run `just import-from-machine thaw` to open Thaw Settings. In Profiles, click
+**… → Update from Menu Bar** next to **Ro Machine Current**, then **… → Export**.
+Save `Ro Machine Current.json` on the Desktop and press Enter in the terminal.
+The importer selects that profile by name. To import a file you already saved,
+run `just export-thaw "$HOME/Desktop/Ro Machine Current.json"`. Thaw
 exports include `menuBarLayout.itemOrder` and `itemSectionMap`, so the saved
 profile records item order and which items are hidden or visible. The diff
 checks whether this export was confirmed as applied on this Mac; it cannot
