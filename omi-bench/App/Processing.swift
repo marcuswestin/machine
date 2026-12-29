@@ -40,6 +40,7 @@ final class Processing: ObservableObject {
     let pendant: PendantConnection
     let phoneRecorder: PhoneRecorder
     let bench = Bench()
+    let actions: ActionCenter
     private var attempted = Set<UUID>()
     private var retries = Set<UUID>()
     private var lastBackfill = 0.0
@@ -146,6 +147,8 @@ final class Processing: ObservableObject {
         syncLog.record(.launch, background: UIApplication.shared.applicationState == .background)
         phoneRecorder = PhoneRecorder(store: store)
         pendant = PendantConnection(store: store)
+        actions = ActionCenter(store: store)
+        actions.connect(self)
         do { bookmarks = try store.loadBookmarks() }
         catch { bench.issue = "Could not load bookmarks. " + error.localizedDescription }
         #if DEBUG
@@ -766,7 +769,7 @@ final class Processing: ObservableObject {
                 await refreshTask.value
                 continue
             }
-            guard !reloadAll, bench.work == nil else { return }
+            guard !reloadAll, bench.work == nil, !actions.busy else { return }
             guard await runNext() else { return }
             requestRefresh()
         }
@@ -775,6 +778,13 @@ final class Processing: ObservableObject {
     func rebuildGroups() async {
         rebuildRequested = true
         await process(reload: true)
+    }
+
+    func actionFinished() { requestRefresh() }
+
+    var nearbyMac: MacLinkClient? {
+        guard let macCode else { return nil }
+        return try? MacLinkClient(secret: macCode)
     }
 
     func retryAnalysis(_ revision: UUID) {

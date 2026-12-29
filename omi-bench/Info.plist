@@ -3,6 +3,9 @@
 <plist version="1.0"><dict>
 <key>CFBundleDisplayName</key><string>Omi Bench</string>
 <key>NSLocalNetworkUsageDescription</key><string>Find Omi Bench on your Mac and send recordings for local transcription after pairing.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Choose the home Mac for Spotify when you are at home. Your home location stays on this iPhone.</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>omibench</string></array></dict></array>
+<key>LSApplicationQueriesSchemes</key><array><string>spotify</string></array>
 <key>NSBonjourServices</key><array><string>_omibench._tcp</string></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your selected pendant and copy audio in the background when you enable automatic import.</string>
 <key>NSMicrophoneUsageDescription</key><string>Hold the iPhone microphone button to record a monologue or a comment on an open conversation or monologue.</string>

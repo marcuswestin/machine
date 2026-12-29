@@ -9,6 +9,7 @@ extension LibraryPage {
         case .models: "Models"
         case .voices: "Remembered voices"
         case .mac: "Mac"
+        case .actions: "Actions"
         }
     }
 }
@@ -67,6 +68,7 @@ struct LibraryToolbar: ToolbarContent {
 
     private var menu: some View {
         Menu {
+            Button("Actions", systemImage: "bolt") { actions?.open(.actions) }
             Button("Processing status", systemImage: "list.bullet.clipboard") { actions?.open(.status) }
             Button("Models & automation", systemImage: "cpu") { actions?.open(.models) }
             Button("Remembered voices", systemImage: "person.wave.2") { actions?.open(.voices) }

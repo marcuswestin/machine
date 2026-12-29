@@ -555,6 +555,7 @@ struct Library: View {
             case .pendant: PendantView(connection: pendant)
             case .models: ModelsView(processing: processing, bench: bench)
             case .voices: Voices()
+            case .actions: ActionView(center: processing.actions)
             }
         }
         .libraryToolbar(destination.title)

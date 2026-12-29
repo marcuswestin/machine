@@ -85,6 +85,10 @@ struct VoiceAction: Identifiable, Codable, Equatable, Sendable {
     let given: Date
     let marker: PendantBookmark?
     var audio: [SourceRange] = []
+    var ringStart: UInt64?
+    var ringEnd: UInt64?
+    var tapOffset: Double?
+    var link: URL?
     var transcript = ""
     var command: VoiceCommand?
     var target: String?
@@ -101,10 +105,33 @@ struct VoiceAction: Identifiable, Codable, Equatable, Sendable {
     }
 
     var expired: Bool { Date().timeIntervalSince(given) > 60 }
+
+    static func request(in words: [Segment], at tap: Double) -> String? {
+        var phrases = [[Segment]]()
+        for word in words {
+            if let previous = phrases.last?.last, word.start - previous.end < 0.7 {
+                phrases[phrases.count - 1].append(word)
+            } else { phrases.append([word]) }
+        }
+        let candidates = phrases.compactMap { phrase -> (String, Double)? in
+            guard let first = phrase.first, let last = phrase.last else { return nil }
+            let distance = max(0, first.start - tap, tap - last.end)
+            guard distance < 3 else { return nil }
+            let text = phrase.map(\.text).joined(separator: " ")
+            guard VoiceCommand.interpret(text) != nil else { return nil }
+            return (text, distance)
+        }.sorted { $0.1 < $1.1 }
+        if candidates.count > 1, candidates[1].1 - candidates[0].1 < 0.5 { return nil }
+        return candidates.first?.0
+    }
 }
 
 extension RecordingStore {
     private var actionFolder: URL { root.appendingPathComponent(".actions", isDirectory: true) }
+
+    func actionAudio(_ action: UUID) -> URL {
+        actionFolder.appendingPathComponent(action.uuidString + ".wav")
+    }
 
     func saveAction(_ action: VoiceAction) throws {
         try files.createDirectory(at: actionFolder, withIntermediateDirectories: true)

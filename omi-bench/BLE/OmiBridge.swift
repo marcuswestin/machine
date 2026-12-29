@@ -64,6 +64,14 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let id = response.notification.request.content.userInfo["actionID"] as? String,
+           let uuid = UUID(uuidString: id), response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            DispatchQueue.main.async { [weak self] in
+                self?.onActionNotification?(uuid)
+                completionHandler()
+            }
+            return
+        }
         guard response.actionIdentifier == "acknowledge" else { completionHandler(); return }
         let identifier = response.notification.request.identifier
         DispatchQueue.main.async { [weak self] in
@@ -135,6 +143,12 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     private var monitor = CaptureMonitor()
     var onCaptureCheck: ((CaptureCheck) -> Void)?
     var onBookmark: ((PendantBookmark) -> Bool)?
+    var onActionStart: ((PendantBookmark) -> Void)?
+    var onActionEnd: ((UUID, Result<ActionCapture, Error>) -> Void)?
+    var onActionCancel: ((UUID) -> Void)?
+    var onActionNotification: ((UUID) -> Void)?
+    private var actionCapture: ActionCapture?
+    private var actionPoll: DispatchWorkItem?
     var onImportComplete: (() -> Void)?
     var onBackgroundConnection: (() -> Void)?
     private var foreground = false
@@ -267,6 +281,7 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
         case arm, automaticInfo, automaticRead, automaticVerify(Data)
         case releasePlan, releaseVerify(RingInfo, BackedUpPrefix), releaseAdvance, releaseReconcile
         case historyRead, historyVerify(Data)
+        case actionInfo, actionRead, actionVerify(Data)
     }
     private var step = Step.idle
 
@@ -559,6 +574,11 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     }
 
     private func reset(_ message: String, keepWaiting: Bool = false) {
+        if let actionCapture {
+            onActionEnd?(actionCapture.marker.id, .failure(MacLinkError.disconnected))
+            self.actionCapture = nil
+        }
+        actionPoll?.cancel()
         batchWindows = 1
         if draining && automatic { record(.passFailed) }
         if connected { record(.disconnected) }
@@ -1033,6 +1053,7 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     }
 
     func syncNow() {
+        if actionCapture != nil { startActionRead(); return }
         guard automatic, connected, !mutePending, case .idle = step, codec == 21, stream != nil, usage != nil,
               control?.isNotifying == true, cursor?.device == peer?.identifier else { return }
         if competingTraffic() {
@@ -1094,6 +1115,12 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     }
 
     private func nextAutomaticRead(_ current: RingInfo) throws {
+        if actionCapture != nil {
+            finishDrain()
+            step = .idle
+            startActionRead()
+            return
+        }
         guard let peer, let spool, var cursor, automatic else { throw RingError.changed }
         if cursor.next > current.write && cursor.next - current.write > 1 { trace("cursorAhead") }
         let budget = min(remainingWindows, AutomaticPass.windowsPerClip - clipWindows)
@@ -1410,6 +1437,7 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
         switch step {
         case .inspect:
             step = .idle
+            if actionCapture != nil { startActionRead(); return }
             observeCapture(current)
             if !mutePending { readMute() }
             status = codec == 21 ? (automatic ? "Automatic import on" : "Connected") : "Checking codec…"
@@ -1444,6 +1472,12 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
             refreshLater()
         case .automaticInfo:
             guard let cursor else { throw RingError.changed }
+            if actionCapture != nil {
+                finishDrain()
+                step = .idle
+                startActionRead()
+                return
+            }
             // Automatic imports bypass .inspect. Read the pendant's own
             // microphone state even during a continuous backlog.
             if foreground && !mutePending && Date() >= nextMuteRead { readMute() }
@@ -1463,6 +1497,13 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
             } else {
                 try nextAutomaticRead(current)
             }
+        case .actionInfo:
+            try readAction(current)
+        case .actionVerify(let data):
+            guard let range else { throw RingError.changed }
+            try actionCapture?.append(data, range: range, info: current)
+            self.range = nil
+            try readAction(current)
         case .automaticVerify(let data):
             guard automatic, let spool, let range, var cursor, cursor.device == peer.identifier,
                   current.read <= range.start, current.write >= range.end else {
@@ -1652,6 +1693,8 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
                     throw RingError.changed
                 }
                 send(Data([0x10]), .historyVerify(data))
+            case .actionRead:
+                send(Data([0x10]), .actionVerify(data))
             default: throw RingError.incomplete
             }
         }
@@ -2204,6 +2247,13 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
             let delay = firmware == "3.0.26" ? 0.32 : 0.6
             firstPress = PendantBookmark(device: device.identifier, ring: info?.ring,
                                          date: Date().addingTimeInterval(-delay))
+            if let firstPress, onActionStart != nil {
+                actionCapture = ActionCapture(marker: firstPress)
+                onActionStart?(firstPress)
+                startActionRead()
+            }
+        } else {
+            cancelActionRead()
         }
         if hapticCharacteristic != nil {
             let feedback = PendantPulsePattern.stage(stage)
@@ -2239,12 +2289,76 @@ extension OmiBridge: CBCentralManagerDelegate, CBPeripheralDelegate {
         guard let stage = tapSequence.finish(), let firstPress else { return }
         self.firstPress = nil
         let bookmark = firstPress.atStage(stage)
+        if stage == 1, actionCapture?.marker.id == bookmark.id {
+            actionCapture?.confirmed = true
+            startActionRead()
+        }
         if onBookmark?(bookmark) == true {
             trace("buttonBookmarkSaved stage=\(stage)")
             savedBookmarkID = bookmark.id
         } else {
             warning = "Could not save the bookmark."
         }
+    }
+
+    private func startActionRead() {
+        guard case .idle = step, let action = actionCapture else { return }
+        actionPoll?.cancel()
+        guard muted != true, connected, verified, codec == 21, !competingTraffic() else {
+            finishActionRead(.failure(muted == true ? ActionCaptureError.muted : ActionCaptureError.unavailable))
+            return
+        }
+        guard Date().timeIntervalSince(action.marker.date) < 15 else {
+            finishActionRead(.failure(ActionCaptureError.timeout))
+            return
+        }
+        poll?.cancel()
+        send(Data([0x10]), .actionInfo)
+    }
+
+    private func readAction(_ current: RingInfo) throws {
+        guard var capture = actionCapture else { resumeAfterAction(); return }
+        let now = Date()
+        let age = now.timeIntervalSince(capture.marker.date)
+        let available = try capture.read(current, at: now)
+        actionCapture = capture
+        let afterTap = capture.duration - capture.anchor
+        if capture.confirmed && (age >= 12 || (afterTap >= 1.5 && capture.trailingQuiet >= 0.5)) {
+            finishActionRead(capture.bytes.isEmpty ? .failure(ActionCaptureError.noAudio) : .success(capture))
+            return
+        }
+        if let available, age < 12 {
+            range = available
+            send(available.command, .actionRead)
+            return
+        }
+        step = .idle
+        let poll = DispatchWorkItem { [weak self] in self?.startActionRead() }
+        actionPoll = poll
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32, execute: poll)
+    }
+
+    private func cancelActionRead() {
+        guard let capture = actionCapture else { return }
+        actionCapture = nil
+        actionPoll?.cancel()
+        onActionCancel?(capture.marker.id)
+        if case .idle = step { resumeAfterAction() }
+    }
+
+    private func finishActionRead(_ result: Result<ActionCapture, Error>) {
+        guard let capture = actionCapture else { return }
+        actionCapture = nil
+        actionPoll?.cancel()
+        onActionEnd?(capture.marker.id, result)
+        resumeAfterAction()
+    }
+
+    private func resumeAfterAction() {
+        step = .idle
+        range = nil
+        if automatic && (foreground || backgroundWaiter != nil) { syncNow() }
+        else { refreshLater() }
     }
 
     private func playPulses(_ pattern: PendantPulsePattern) {

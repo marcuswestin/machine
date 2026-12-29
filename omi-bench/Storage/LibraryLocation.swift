@@ -1,7 +1,7 @@
 import Foundation
 
 enum LibraryPage: String, Codable, Hashable {
-    case status, pendant, models, voices, mac
+    case status, pendant, models, voices, mac, actions
 }
 
 enum LibraryRoute: Hashable, Codable {
