@@ -29,6 +29,12 @@
       # Local cask pins upstream Handy with Metal-backed GGUF transcription.
       "machine/local/handy"
       "spotify"
+      "vlc"
+      "transmission"
+      "whatsapp"
+      "minecraft"
+      "modrinth"
+      "grok-bot"
       # Current Codex desktop ships in ChatGPT.app; the old codex-app cask is
       # discontinued upstream. Keep chatgpt so fresh machines install Codex's
       # supported desktop app, and install the terminal Codex CLI separately.
