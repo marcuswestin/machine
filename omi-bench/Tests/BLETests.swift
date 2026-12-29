@@ -92,7 +92,7 @@ final class BLETests: XCTestCase {
         XCTAssertEqual(mute?.command, 2)
         XCTAssertEqual(mute?.duration, 300)
         XCTAssertEqual(mute?.count, 2)
-        XCTAssertEqual(mute?.intervalAfterAck, 400)
+        XCTAssertEqual(mute?.intervalAfterAck, 340)
         XCTAssertEqual(mute?.initialDelay, 0)
         XCTAssertNil(feedback.confirm(true))
         XCTAssertNil(feedback.confirm(nil))
@@ -101,7 +101,7 @@ final class BLETests: XCTestCase {
         XCTAssertEqual(unmute?.duration, 100)
         XCTAssertEqual(unmute?.count, 2)
         XCTAssertEqual(unmute?.initialDelay, 0)
-        XCTAssertEqual(unmute?.intervalAfterAck, 163)
+        XCTAssertEqual(unmute?.intervalAfterAck, 140)
         XCTAssertNil(feedback.confirm(false))
     }
 

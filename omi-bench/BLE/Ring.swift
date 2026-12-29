@@ -73,8 +73,8 @@ struct PendantPulsePattern: Equatable {
         return Self(.stage, command: UInt8(number), duration: 100 + (number - 1) * 200,
                     count: 1, gap: 0, initialDelay: 100)
     }
-    static let mute = Self(.microphone, command: 2, duration: 300, count: 2, gap: 100, initialDelay: 0)
-    static let unmute = Self(.microphone, command: 1, duration: 100, count: 2, gap: 63, initialDelay: 0)
+    static let mute = Self(.microphone, command: 2, duration: 300, count: 2, gap: 40, initialDelay: 0)
+    static let unmute = Self(.microphone, command: 1, duration: 100, count: 2, gap: 40, initialDelay: 0)
     static let reconnect = Self(.reconnect, command: 3, duration: 500, count: 3, gap: 250, initialDelay: 0)
 }
 
