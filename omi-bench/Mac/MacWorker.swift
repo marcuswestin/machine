@@ -32,6 +32,7 @@ final class MacWorker: ObservableObject {
     @Published private(set) var processed = 0
     private var totalProcessed = UserDefaults.standard.integer(forKey: "MacWorker.totalProcessed")
     @Published private(set) var pending = 0
+    @Published private(set) var lastChecked: Date?
     @Published private(set) var modelStatus = "Checking model…"
     private let pairingSecret: String
     @Published private(set) var pairingCode = ""
@@ -58,6 +59,7 @@ final class MacWorker: ObservableObject {
         pairingSecret = secret
         folder = defaults.string(forKey: "MacLink.folder").map { URL(fileURLWithPath: $0) } ?? MacDriveFolder.defaultFolder
         activities = (try? JSONDecoder().decode([Activity].self, from: defaults.data(forKey: Self.activityKey) ?? Data())) ?? []
+        activities.removeAll { $0.message == "iCloud scan found 0 pending recordings" }
         if !paired { newCode() }
         record("Mac app started")
     }
@@ -130,6 +132,7 @@ final class MacWorker: ObservableObject {
         driveJobs.removeAll()
         pending = 0
         lastDriveScan = .distantPast
+        lastChecked = nil
         UserDefaults.standard.set(url.path, forKey: "MacLink.folder")
         record("iCloud folder changed")
     }
@@ -183,7 +186,10 @@ final class MacWorker: ObservableObject {
             guard self.folder == folder else { return }
             driveJobs = jobs
             pending = jobs.count
-            record("iCloud scan found \(jobs.count) pending recording\(jobs.count == 1 ? "" : "s")")
+            lastChecked = Date()
+            if !jobs.isEmpty {
+                record("iCloud scan found \(jobs.count) pending recording\(jobs.count == 1 ? "" : "s")")
+            }
         } catch {
             detail = "iCloud: \(error.localizedDescription)"
             record("iCloud scan failed")

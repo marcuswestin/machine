@@ -37,6 +37,9 @@ struct MacMenuView: View {
             Divider()
             statusRow("Transcription model", worker.modelStatus)
             statusRow("Waiting in iCloud", worker.pending.formatted())
+            if let last = worker.lastChecked {
+                statusRow("Last iCloud check", last.formatted(date: .omitted, time: .standard))
+            }
             statusRow("Processed this session", worker.processed.formatted())
             statusRow("iCloud folder", worker.folder?.lastPathComponent ?? "Choose a folder")
             Divider()
