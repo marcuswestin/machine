@@ -48,6 +48,12 @@ struct MacLinkTests {
             MacWorkerStatus(activity: "Transcribing from iCloud", pending: 5, processed: 20, challenge: challenge)
         }, pendantChanged: { value in
             await pendantStatus.set(value)
+        }, execute: { command in
+            #expect(command.operation == .openApp("Calendar"))
+            return .init(id: command.id, status: .completed, detail: "Calendar opened")
+        }, recognize: { _, clip in
+            Transcript(recording: clip, engine: "urgent", version: "1", elapsed: 0.01,
+                       segments: [Segment(start: 0, end: 1, speaker: nil, text: "open calendar")])
         }) { url, clip in
             #expect(clip == recording)
             let received = try Data(contentsOf: url)
@@ -55,7 +61,7 @@ struct MacLinkTests {
             return Transcript(recording: clip, engine: "loopback", version: "1", elapsed: 0.01,
                               segments: [Segment(start: 0, end: 1, speaker: nil, text: "ok")])
         }
-        try server.start()
+        try server.start(paired: true)
         defer { server.stop() }
         let client = try MacLinkClient(secret: secret)
         try await client.pair()
@@ -65,6 +71,12 @@ struct MacLinkTests {
         #expect(await pendantStatus.get() == expectedPendant)
         let result = try await client.transcribe(recording, audio: audio)
         #expect(result.engine == "loopback")
+        let command = MacCommand(id: UUID(), given: Date(), operation: .openApp("Calendar"))
+        let receipt = try await client.execute(command)
+        #expect(receipt.status == .completed)
+        #expect(receipt.id == command.id)
+        let urgent = try await client.transcribe(recording, audio: audio, urgent: true)
+        #expect(urgent.engine == "urgent")
     }
 
     @Test(.timeLimit(.minutes(1)))

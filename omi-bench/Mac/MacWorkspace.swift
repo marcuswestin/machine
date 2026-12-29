@@ -173,6 +173,7 @@ struct MacWorkspace: View {
                 VStack(alignment: .leading) {
                     MacMenuView(worker: worker).macPanel()
                     Button("Refresh library") { worker.requestScan() }
+                    DotmailSettings()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

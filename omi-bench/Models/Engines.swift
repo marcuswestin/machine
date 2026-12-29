@@ -162,6 +162,15 @@ struct ParakeetEngine: LocalEngine {
         return try await SpeakerModel.label(parts, from: url, count: count)
     }
 
+    // A command needs word timing, without loading the speaker model or
+    // waiting for a conversation analysis.
+    func commandWords(_ url: URL) async throws -> [Segment] {
+        guard await status() != "Download required" else { throw ModelError.unavailable }
+        let words = try await recognize(url, progress: nil)
+        return words.map { Segment(start: $0.start, end: $0.end, speaker: nil,
+                                   text: $0.text.trimmingCharacters(in: .whitespaces), confidence: $0.confidence) }
+    }
+
     private func recognize(_ url: URL, progress: (@Sendable (Int) -> Void)?) async throws -> [SpeechPart] {
         try Task.checkCancellation()
         let file = try AVAudioFile(forReading: url)

@@ -114,9 +114,7 @@ final class MacWorker: ObservableObject {
                     self.phoneContact = nil
                     pendant = nil
                 }
-                if modelStatus == "Installed" {
-                    if link == nil { startLink() }
-                }
+                if link == nil { startLink() }
                 await refresh()
                 if modelStatus == "Installed" {
                     if !busy && waitingForPhone == 0 && !driveJobs.isEmpty {
@@ -179,11 +177,21 @@ final class MacWorker: ObservableObject {
                 await self?.workerStatus(challenge)
             }, pendantChanged: { [weak self] status in
                 await self?.updatePendant(status)
+            }, execute: { [weak self] command in
+                guard let self else { return .init(id: command.id, status: .failed, detail: "Mac unavailable") }
+                return await self.execute(command)
+            }, lookup: { [weak self] id in
+                await self?.outcome(id) ?? .init(id: id, status: .unconfirmed, detail: "Result unavailable")
+            }, recognize: { url, recording in
+                let start = Date()
+                let words = try await ParakeetEngine().commandWords(url)
+                return Transcript(recording: recording, engine: "Parakeet", version: "Command",
+                                  elapsed: Date().timeIntervalSince(start), segments: words)
             }) { [weak self] url, recording in
                 guard let self else { throw CancellationError() }
                 return try await self.receive(recording, audio: url)
             }
-            try server.start(paired: paired)
+            try server.start(paired: paired, fixedPort: true)
             link = server
             record("Local network listener started")
         } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)"; record("Local network listener failed") }
@@ -308,7 +316,7 @@ final class MacWorker: ObservableObject {
         return run
     }
 
-    private func record(_ message: String) {
+    func record(_ message: String) {
         activities.append(Activity(id: UUID(), date: Date(), message: message))
         if activities.count > Self.activityLimit {
             activities.removeFirst(activities.count - Self.activityLimit)

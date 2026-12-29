@@ -9,6 +9,7 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>NSLocalNetworkUsageDescription</key><string>Receive audio from your paired iPhone for local transcription.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Run your requested Spotify and Dot actions on this Mac.</string>
   <key>NSBonjourServices</key><array><string>_omibench._tcp</string></array>
   <key>OMI_IOS_BUNDLE_IDENTIFIER</key><string>$(OMI_IOS_BUNDLE_IDENTIFIER)</string>
 </dict></plist>

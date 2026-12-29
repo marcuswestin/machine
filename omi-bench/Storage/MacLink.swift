@@ -63,6 +63,14 @@ public enum MacLinkError: LocalizedError, Sendable, Equatable {
 }
 
 enum MacLinkWire {
+    static let tunnelPort: NWEndpoint.Port = 47279
+    static let setupRequest = Data("Omi Bench setup key".utf8)
+
+    static func parameters(nearby: Bool) -> NWParameters {
+        let parameters = NWParameters.tcp
+        parameters.includePeerToPeer = nearby
+        return parameters
+    }
     static let service = "_omibench._tcp"
     static let phone = "Omi Bench iPhone"
     static let setup = "Omi Bench setup "
@@ -104,6 +112,9 @@ enum MacLinkWire {
         var disconnect: Bool? = nil
         var status: Bool? = nil
         var pendant: MacPendantStatus? = nil
+        var command: MacCommand? = nil
+        var commandStatus: UUID? = nil
+        var urgent: Bool? = nil
     }
 
     static func key(_ secret: String) throws -> SymmetricKey {
@@ -219,14 +230,24 @@ public final class MacLinkServer: @unchecked Sendable {
     private let pairingChanged: @Sendable (Bool) async -> Void
     private let status: @Sendable (UUID) async -> MacWorkerStatus?
     private let pendantChanged: @Sendable (MacPendantStatus) async -> Void
+    private let execute: @Sendable (MacCommand) async -> MacCommand.Result
+    private let lookup: @Sendable (UUID) async -> MacCommand.Result
+    private let recognize: (@Sendable (URL, Recording) async throws -> Transcript)?
     private let queue = DispatchQueue(label: "com.omi.bench.mac-link")
     private var listener: NWListener?
     private var temporaryFiles = Set<URL>()
     private let temporaryFilesLock = NSLock()
 
-    public init(secret: String, setupCode: String? = nil, pairingChanged: @escaping @Sendable (Bool) async -> Void = { _ in },
+    init(secret: String, setupCode: String? = nil, pairingChanged: @escaping @Sendable (Bool) async -> Void = { _ in },
                 status: @escaping @Sendable (UUID) async -> MacWorkerStatus? = { _ in nil },
                 pendantChanged: @escaping @Sendable (MacPendantStatus) async -> Void = { _ in },
+                execute: @escaping @Sendable (MacCommand) async -> MacCommand.Result = {
+                    .init(id: $0.id, status: .failed, detail: "Actions unavailable")
+                },
+                lookup: @escaping @Sendable (UUID) async -> MacCommand.Result = {
+                    .init(id: $0, status: .unconfirmed, detail: "No result available")
+                },
+                recognize: (@Sendable (URL, Recording) async throws -> Transcript)? = nil,
                 transcribe: @escaping @Sendable (URL, Recording) async throws -> Transcript) throws {
         self.secret = secret
         self.setupCode = setupCode
@@ -236,12 +257,16 @@ public final class MacLinkServer: @unchecked Sendable {
         self.pairingChanged = pairingChanged
         self.status = status
         self.pendantChanged = pendantChanged
+        self.execute = execute
+        self.lookup = lookup
+        self.recognize = recognize
     }
 
-    public func start(paired: Bool = false) throws {
+    public func start(paired: Bool = false, fixedPort: Bool = false) throws {
         guard listener == nil else { return }
         self.paired = paired
-        let listener = try NWListener(using: .tcp, on: .any)
+        let listener = try NWListener(using: MacLinkWire.parameters(nearby: true),
+                                      on: fixedPort ? MacLinkWire.tunnelPort : .any)
         listener.service = service(paired: paired)
         listener.stateUpdateHandler = { [weak self] state in
             if case .failed = state { self?.stop() }
@@ -294,12 +319,27 @@ public final class MacLinkServer: @unchecked Sendable {
             defer { connection.cancel() }
             do {
                 let data = try await link.receiveFrame()
+                if data == MacLinkWire.setupRequest {
+                    guard queue.sync(execute: { !self.paired && self.setupCode != nil }) else { throw MacLinkError.unavailable }
+                    try await sendFrame(setupKey.publicKey.rawRepresentation, on: connection)
+                    return
+                }
                 if data.first == 0x7b, data.count < 512,
                    let enrollment = try? JSONDecoder().decode(MacLinkWire.Enrollment.self, from: data) {
                     try await enroll(enrollment, on: connection)
                     return
                 }
                 let request = try MacLinkWire.open(data, as: MacLinkWire.Request.self, key: key)
+                if request.command != nil || request.commandStatus != nil {
+                    guard request.recording == nil, request.audio.isEmpty, request.challenge == nil,
+                          queue.sync(execute: { self.paired }) else { throw MacLinkError.unavailable }
+                    if let command = request.command, request.commandStatus == nil {
+                        try await reply(await execute(command), on: connection)
+                    } else if let id = request.commandStatus, request.command == nil {
+                        try await reply(await lookup(id), on: connection)
+                    } else { throw MacLinkError.invalidMessage }
+                    return
+                }
                 if let challenge = request.challenge, request.recording == nil, request.audio.isEmpty {
                     if request.status == true {
                         if let pendant = request.pendant {
@@ -323,7 +363,8 @@ public final class MacLinkServer: @unchecked Sendable {
                     removeTemporaryFile(url)
                     try? FileManager.default.removeItem(at: url)
                 }
-                let transcript = try await transcribe(url, recording)
+                let handler = request.urgent == true ? recognize ?? transcribe : transcribe
+                let transcript = try await handler(url, recording)
                 try transcript.validate(for: recording)
                 try await reply(transcript, on: connection)
             } catch { connection.cancel() }
@@ -344,7 +385,11 @@ public final class MacLinkServer: @unchecked Sendable {
     }
 
     private func reply<T: Encodable>(_ value: T, on connection: NWConnection, using override: SymmetricKey? = nil) async throws {
-        let payload = try MacLinkWire.frame(MacLinkWire.seal(value, key: override ?? key))
+        try await sendFrame(MacLinkWire.seal(value, key: override ?? key), on: connection)
+    }
+
+    private func sendFrame(_ data: Data, on connection: NWConnection) async throws {
+        let payload = try MacLinkWire.frame(data)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: payload, completion: .contentProcessed { error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }
@@ -354,24 +399,34 @@ public final class MacLinkServer: @unchecked Sendable {
 }
 
 public final class MacLinkClient: @unchecked Sendable {
+    private let host: String?
     private let key: SymmetricKey
     private let serviceName: String
     public var onDiscoveryStatus: (@Sendable (MacLinkDiscoveryStatus) -> Void)?
 
-    public init(secret: String, onDiscoveryStatus: (@Sendable (MacLinkDiscoveryStatus) -> Void)? = nil) throws {
+    public init(secret: String, host: String? = nil, onDiscoveryStatus: (@Sendable (MacLinkDiscoveryStatus) -> Void)? = nil) throws {
+        self.host = host
         key = try MacLinkWire.key(secret)
         serviceName = MacLinkWire.serviceName(secret)
         self.onDiscoveryStatus = onDiscoveryStatus
     }
 
-    public static func enroll(code: String) async throws -> String {
+    public static func enroll(code: String, host: String? = nil) async throws -> String {
         guard code.utf8.count == 6, code.utf8.allSatisfy({ (48...57).contains($0) }) else {
             throw MacLinkError.invalidSecret
         }
-        let endpoint = try await withTimeout(.seconds(4)) { try await discover(setup: true) }
-        guard case let .service(name, _, _, _) = endpoint,
-              let publicKey = Data(base64Encoded: String(name.dropFirst(MacLinkWire.setup.count))) else {
-            throw MacLinkError.unavailable
+        let endpoint: NWEndpoint
+        let publicKey: Data
+        if let host {
+            endpoint = .hostPort(host: NWEndpoint.Host(host), port: MacLinkWire.tunnelPort)
+            publicKey = try await withTimeout(.seconds(4)) { try await exchange(endpoint: endpoint, request: MacLinkWire.setupRequest) }
+        } else {
+            endpoint = try await withTimeout(.seconds(4)) { try await discover(setup: true) }
+            guard case let .service(name, _, _, _) = endpoint,
+                  let key = Data(base64Encoded: String(name.dropFirst(MacLinkWire.setup.count))) else {
+                throw MacLinkError.unavailable
+            }
+            publicKey = key
         }
         let local = Curve25519.KeyAgreement.PrivateKey()
         let ephemeral = try MacLinkWire.enrollmentKey(local, remote: publicKey, code: code)
@@ -408,25 +463,45 @@ public final class MacLinkClient: @unchecked Sendable {
         guard try MacLinkWire.open(reply, as: UUID.self, key: key) == challenge else { throw MacLinkError.invalidMessage }
     }
 
-    public func transcribe(_ recording: Recording, audio: URL) async throws -> Transcript {
+    func execute(_ command: MacCommand) async throws -> MacCommand.Result {
+        let request = MacLinkWire.Request(recording: nil, audio: Data(), command: command)
+        let reply: Data
+        do {
+            reply = try await send(request, timeout: .seconds(15), attempts: 1)
+        } catch {
+            let lookup = MacLinkWire.Request(recording: nil, audio: Data(), commandStatus: command.id)
+            reply = try await send(lookup, timeout: .seconds(3), attempts: 1)
+        }
+        let outcome = try MacLinkWire.open(reply, as: MacCommand.Result.self, key: key)
+        guard outcome.id == command.id else { throw MacLinkError.invalidMessage }
+        return outcome
+    }
+
+    public func transcribe(_ recording: Recording, audio: URL, urgent: Bool = false) async throws -> Transcript {
         let values = try audio.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard values.isRegularFile == true, let size = values.fileSize, size > 0, size <= MacLinkWire.maxAudio else { throw MacLinkError.invalidAudio }
         let bytes = try Data(contentsOf: audio, options: [.mappedIfSafe])
         guard bytes.count <= MacLinkWire.maxAudio else { throw MacLinkError.invalidAudio }
-        let reply = try await send(MacLinkWire.Request(recording: recording, audio: bytes), timeout: MacLinkWire.exchangeTimeout)
+        let reply = try await send(MacLinkWire.Request(recording: recording, audio: bytes, urgent: urgent ? true : nil),
+                                   timeout: urgent ? .seconds(8) : MacLinkWire.exchangeTimeout, attempts: urgent ? 1 : 3)
         let result = try MacLinkWire.open(reply, as: Transcript.self, key: key)
         do { try result.validate(for: recording) } catch { throw MacLinkError.invalidTranscript }
         return result
     }
 
-    private func send(_ message: MacLinkWire.Request, timeout: Duration) async throws -> Data {
+    private func send(_ message: MacLinkWire.Request, timeout: Duration, attempts: Int = 3) async throws -> Data {
         let request = try MacLinkWire.seal(message, key: key)
         var lastError: Error = MacLinkError.unavailable
-        for _ in 0..<3 {
+        for _ in 0..<attempts {
             var contacted = false
             do {
-                let endpoint = try await Self.withTimeout(MacLinkWire.discoveryTimeout) { [self] in
-                    try await Self.discover(serviceName: serviceName, onDiscoveryStatus: onDiscoveryStatus)
+                let endpoint: NWEndpoint
+                if let host {
+                    endpoint = .hostPort(host: NWEndpoint.Host(host), port: MacLinkWire.tunnelPort)
+                } else {
+                    endpoint = try await Self.withTimeout(MacLinkWire.discoveryTimeout) { [self] in
+                        try await Self.discover(serviceName: serviceName, onDiscoveryStatus: onDiscoveryStatus)
+                    }
                 }
                 contacted = true
                 return try await Self.withTimeout(timeout) { try await Self.exchange(endpoint: endpoint, request: request) }
@@ -457,7 +532,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private static func discover(serviceName: String = "", setup: Bool = false,
                                  onDiscoveryStatus: (@Sendable (MacLinkDiscoveryStatus) -> Void)? = nil) async throws -> NWEndpoint {
         onDiscoveryStatus?(.searching)
-        let browser = NWBrowser(for: .bonjour(type: MacLinkWire.service, domain: nil), using: .tcp)
+        let browser = NWBrowser(for: .bonjour(type: MacLinkWire.service, domain: nil), using: MacLinkWire.parameters(nearby: true))
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let once = MacLinkOnce()
@@ -489,7 +564,9 @@ public final class MacLinkClient: @unchecked Sendable {
     }
 
     private static func exchange(endpoint: NWEndpoint, request: Data) async throws -> Data {
-        let connection = NWConnection(to: endpoint, using: .tcp)
+        let nearby: Bool
+        if case .service = endpoint { nearby = true } else { nearby = false }
+        let connection = NWConnection(to: endpoint, using: MacLinkWire.parameters(nearby: nearby))
         let link = MacLinkConnection(connection)
         return try await withTaskCancellationHandler {
             defer { connection.cancel() }
