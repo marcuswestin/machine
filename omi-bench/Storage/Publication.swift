@@ -8,6 +8,34 @@ public enum SyncStatus: String, Sendable {
 actor PublicationQueue {
     static let shared = PublicationQueue()
 
+    /// Publishes the active group revision IDs as one atomic manifest. The
+    /// manifest is intentionally written only after every selected revision
+    /// exists in iCloud, so readers never observe a pointer to missing work.
+    func publishActiveGroups(_ store: RecordingStore, revisions: [UUID]) throws {
+        let ordered = revisions
+        guard store.selectedFolderName != nil else { return }
+        try store.withFolder { folder in
+            let groups = folder.appendingPathComponent("Groups", isDirectory: true)
+            try store.files.createDirectory(at: groups, withIntermediateDirectories: true)
+            let active = groups.appendingPathComponent("active.json")
+            if let data = try? Data(contentsOf: active),
+               let existing = try? JSONDecoder().decode([UUID].self, from: data), existing == ordered {
+                return
+            }
+            let stage = groups.appendingPathComponent(".\(UUID()).partial")
+            defer { try? store.files.removeItem(at: stage) }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(ordered).write(to: stage, options: .atomic)
+            if store.files.fileExists(atPath: active.path) {
+                _ = try store.files.replaceItemAt(active, withItemAt: stage)
+            } else {
+                try store.files.moveItem(at: stage, to: active)
+            }
+            try store.flushDirectory(groups)
+        }
+    }
+
     func sync(_ store: RecordingStore, only id: UUID? = nil) async throws -> [UUID: SyncStatus] {
         guard store.selectedFolderName != nil else { return [:] }
         var states = [UUID: SyncStatus]()

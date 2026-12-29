@@ -2,6 +2,18 @@ import Foundation
 import Testing
 @testable import BenchCore
 
+private actor PendantStatusBox {
+    private var value: MacPendantStatus?
+
+    func set(_ value: MacPendantStatus) {
+        self.value = value
+    }
+
+    func get() -> MacPendantStatus? {
+        value
+    }
+}
+
 struct MacLinkTests {
     @Test func rejectsShortPairingSecrets() {
         #expect(throws: MacLinkError.invalidSecret) {
@@ -27,10 +39,15 @@ struct MacLinkTests {
         let bytes = Data(repeating: 7, count: 4096)
         try bytes.write(to: audio)
         defer { try? FileManager.default.removeItem(at: audio) }
+        let expectedPendant = MacPendantStatus(charge: 42, charging: false, connected: true,
+                                                freePercent: 67, pending: 123, releaseEnabled: true)
+        let pendantStatus = PendantStatusBox()
         let server = try MacLinkServer(secret: secret, pairingChanged: { paired in
             #expect(paired)
         }, status: { challenge in
             MacWorkerStatus(activity: "Transcribing from iCloud", pending: 5, processed: 20, challenge: challenge)
+        }, pendantChanged: { value in
+            await pendantStatus.set(value)
         }) { url, clip in
             #expect(clip == recording)
             let received = try Data(contentsOf: url)
@@ -42,9 +59,10 @@ struct MacLinkTests {
         defer { server.stop() }
         let client = try MacLinkClient(secret: secret)
         try await client.pair()
-        let status = try await client.workerStatus()
+        let status = try await client.workerStatus(pendant: expectedPendant)
         #expect(status.pending == 5)
         #expect(status.processed == 20)
+        #expect(await pendantStatus.get() == expectedPendant)
         let result = try await client.transcribe(recording, audio: audio)
         #expect(result.engine == "loopback")
     }

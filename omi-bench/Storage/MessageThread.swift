@@ -1,3 +1,17 @@
+extension Transcript {
+    // First appearance is stable within one run. Never imply a biometric match.
+    var aliases: [String: String] {
+        let names = ["Fox", "Otter", "Panda", "Wren", "Bear", "Lynx", "Koala", "Finch", "Hare", "Owl", "Puffin", "Seal"]
+        var result = [String: String]()
+        for segment in segments {
+            guard let speaker = segment.speaker, result[speaker] == nil else { continue }
+            let i = result.count
+            result[speaker] = names[i % names.count] + (i >= names.count ? " \(i / names.count + 1)" : "")
+        }
+        return result
+    }
+}
+
 struct MessageThread {
     struct Message: Sendable {
         let source: SourceRange

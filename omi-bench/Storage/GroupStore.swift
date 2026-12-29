@@ -19,7 +19,7 @@ struct GroupStore: Sendable {
         root = store.root.appendingPathComponent(".groups", isDirectory: true)
     }
 
-    private struct Revision: Codable {
+    struct Revision: Codable {
         let id: UUID
         let revision: UUID
         let draft: GroupDraft
@@ -181,7 +181,7 @@ struct GroupStore: Sendable {
 extension GroupDraft {
     var duration: Double { ranges.reduce(0) { $0 + ($1.end - $1.start) } }
 
-    fileprivate func validate() throws {
+    func validate() throws {
         guard !ranges.isEmpty, duration.isFinite, ranges.allSatisfy({
             $0.start >= 0 && $0.start < $0.end
         }), segments.allSatisfy({ line in

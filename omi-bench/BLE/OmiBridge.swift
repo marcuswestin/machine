@@ -196,6 +196,14 @@ final class OmiBridge: NSObject, ObservableObject, UNUserNotificationCenterDeleg
         return cursor.pendingRecords(in: info)
     }
 
+    var macPendantStatus: MacPendantStatus {
+        let available = connected && verified
+        let free = available ? info.map { 100 - Int(100 * ($0.write - $0.read) / UInt64($0.capacity)) } : nil
+        return MacPendantStatus(charge: available ? charge : nil, charging: available ? charging : nil,
+                                connected: available, freePercent: free, pending: pendingRecords,
+                                releaseEnabled: releaseBackedUp)
+    }
+
     private func pendingRecords(for span: TimelineSpan, overlapping batch: RingRead? = nil) -> UInt64 {
         guard let cursor, let info, automatic, verified, connected,
               cursor.device == peer?.identifier else { return 0 }

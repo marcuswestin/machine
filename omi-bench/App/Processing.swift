@@ -25,6 +25,7 @@ final class Processing: ObservableObject {
     private var reloadAll = true
     private var savedCurrent: CurrentSnapshot?
     private var groupCopies = [UUID: Bool]()
+    private var publishedGroups: [UUID]?
     private var copyTask: Task<Void, Never>?
     private var rebuildRequested = false
     static let identifier = "local.omibench.process"
@@ -74,7 +75,7 @@ final class Processing: ObservableObject {
 
     func checkMac() async {
         guard let code = macCode, let client = try? MacLinkClient(secret: code) else { return }
-        let status = try? await client.workerStatus()
+        let status = try? await client.workerStatus(pendant: pendant.bridge.macPendantStatus)
         guard !Task.isCancelled, macCode == code else { return }
         macReachable = status != nil
         macWorker = status
@@ -278,6 +279,7 @@ final class Processing: ObservableObject {
                 cloudIntake = Task { [weak self] in
                     while !Task.isCancelled {
                         await self?.pullCloudRuns()
+                        if self?.paired == true { await self?.checkMac() }
                         try? await Task.sleep(for: .seconds(15))
                     }
                 }
@@ -294,6 +296,7 @@ final class Processing: ObservableObject {
             }
             reloadAll = true
             groupCopies.removeAll()
+            publishedGroups = nil
             forceReview = true
             pendant.bridge.resumeIfNeeded()
             Task { await process() }
@@ -727,7 +730,7 @@ final class Processing: ObservableObject {
             return
         }
         #endif
-        if reload { reloadAll = true; groupCopies.removeAll() }
+        if reload { reloadAll = true; groupCopies.removeAll(); publishedGroups = nil }
         guard allowed else { return }
         requestRefresh()
         await refreshTask?.value
@@ -966,8 +969,14 @@ final class Processing: ObservableObject {
             }
             while !Task.isCancelled && store.selectedFolderName != nil {
                 let pending = archive.groups.filter { groupCopies[$0.revision] != ($0.insights != nil) }
-                guard !pending.isEmpty else { return }
                 do {
+                    if pending.isEmpty {
+                        let revisions = archive.groups.map(\.revision)
+                        guard libraryLoaded, revisions != publishedGroups else { return }
+                        try await PublicationQueue.shared.publishActiveGroups(store, revisions: revisions)
+                        publishedGroups = revisions
+                        continue
+                    }
                     let states = try await PublicationQueue.shared.syncGroups(store, groups: pending)
                     for group in pending where states[group.revision] != nil {
                         groupCopies[group.revision] = group.insights != nil

@@ -82,6 +82,24 @@ final class GroupPublicationTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: insights), bytes)
     }
 
+    func testRemoteLibraryReadsActiveGroupsAndQueuesOnlyUnprocessedClips() async throws {
+        let range = try source()
+        let group = try XCTUnwrap(groups.reconcile([draft([range])]).first)
+        try store.selectFolder(root)
+        _ = try await queue.syncGroups(store, groups: [group])
+        try await queue.publishActiveGroups(store, revisions: [group.revision])
+
+        let library = RemoteLibrary()
+        let snapshot = try await library.scan(store, in: drive)
+        XCTAssertEqual(snapshot.groups.map(\.revision), [group.revision])
+        // The fixture has a transcript, so it must not be offered as a second
+        // Mac job on a later scan.
+        XCTAssertTrue(snapshot.jobs.isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode([UUID].self,
+                         from: Data(contentsOf: drive.appendingPathComponent("Groups/active.json"))),
+                       [group.revision])
+    }
+
     func testDisabledAndMixedSyntheticGroupsCannotPublish() async throws {
         let real = try source()
         let group = try XCTUnwrap(groups.reconcile([draft([real])]).first)

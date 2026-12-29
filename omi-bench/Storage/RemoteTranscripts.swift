@@ -2,6 +2,32 @@ import Foundation
 import AVFoundation
 
 extension RecordingStore {
+    // These small adapters keep the library scanner on the same validation
+    // path as the transcription worker without exposing its implementation
+    // details to the UI layer.
+    func remoteLibraryRecording(_ folder: URL) throws -> Recording {
+        try remoteRecording(folder)
+    }
+
+    func remoteLibraryRuns(_ clip: Recording, in folder: URL) throws -> [Transcript] {
+        try remoteRuns(clip, in: folder)
+    }
+
+    func remoteLibraryFile(_ url: URL) throws {
+        try requireRemoteFile(url)
+    }
+
+    func remoteLibraryDirectory(_ url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey,
+                .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true,
+              values.ubiquitousItemHasUnresolvedConflicts != true else { throw StoreError.conflict }
+        if let status = values.ubiquitousItemDownloadingStatus, status != .current {
+            try files.startDownloadingUbiquitousItem(at: url)
+            throw StoreError.driveOffline
+        }
+    }
+
     // Drive can deliver a directory before its audio or transcript. Only a
     // complete, validated run makes a recording ineligible for transcription.
     func remoteJobs(in folder: URL) throws -> [(clip: Recording, folder: URL)] {

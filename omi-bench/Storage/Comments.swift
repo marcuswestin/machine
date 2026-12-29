@@ -28,15 +28,3 @@ extension RecordingStore {
         return try importAudio(url, source: "Comment", metadata: encoder.encode(link), id: id)
     }
 }
-
-extension Conversation {
-    var isComment: Bool { clip.source == "Comment" }
-
-    func isComment(on group: SavedGroup) -> Bool {
-        guard let anchor = comment?.anchor else { return false }
-        // Group IDs and transcript runs can change during replay and restore.
-        return group.draft.ranges.contains {
-            $0.recordingID == anchor.recordingID && $0.start <= anchor.start && anchor.start < $0.end
-        }
-    }
-}

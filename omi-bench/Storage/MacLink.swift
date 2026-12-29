@@ -16,6 +16,28 @@ public struct MacWorkerStatus: Codable, Sendable {
     let challenge: UUID
 }
 
+/// The latest pendant state known by the paired iPhone.
+///
+/// This is sent only inside the authenticated Mac Link status request. It
+/// intentionally contains no device identifiers or credentials.
+public struct MacPendantStatus: Codable, Sendable, Equatable {
+    public let charge: Int?
+    public let charging: Bool?
+    public let connected: Bool
+    public let freePercent: Int?
+    public let pending: UInt64?
+    public let releaseEnabled: Bool
+
+    public init(charge: Int?, charging: Bool?, connected: Bool, freePercent: Int?, pending: UInt64?, releaseEnabled: Bool) {
+        self.charge = charge
+        self.charging = charging
+        self.connected = connected
+        self.freePercent = freePercent
+        self.pending = pending
+        self.releaseEnabled = releaseEnabled
+    }
+}
+
 public enum MacLinkError: LocalizedError, Sendable, Equatable {
     case invalidSecret
     case unavailable
@@ -81,6 +103,7 @@ enum MacLinkWire {
         var challenge: UUID? = nil
         var disconnect: Bool? = nil
         var status: Bool? = nil
+        var pendant: MacPendantStatus? = nil
     }
 
     static func key(_ secret: String) throws -> SymmetricKey {
@@ -195,6 +218,7 @@ public final class MacLinkServer: @unchecked Sendable {
     private let transcribe: @Sendable (URL, Recording) async throws -> Transcript
     private let pairingChanged: @Sendable (Bool) async -> Void
     private let status: @Sendable (UUID) async -> MacWorkerStatus?
+    private let pendantChanged: @Sendable (MacPendantStatus) async -> Void
     private let queue = DispatchQueue(label: "com.omi.bench.mac-link")
     private var listener: NWListener?
     private var temporaryFiles = Set<URL>()
@@ -202,6 +226,7 @@ public final class MacLinkServer: @unchecked Sendable {
 
     public init(secret: String, setupCode: String? = nil, pairingChanged: @escaping @Sendable (Bool) async -> Void = { _ in },
                 status: @escaping @Sendable (UUID) async -> MacWorkerStatus? = { _ in nil },
+                pendantChanged: @escaping @Sendable (MacPendantStatus) async -> Void = { _ in },
                 transcribe: @escaping @Sendable (URL, Recording) async throws -> Transcript) throws {
         self.secret = secret
         self.setupCode = setupCode
@@ -210,6 +235,7 @@ public final class MacLinkServer: @unchecked Sendable {
         self.transcribe = transcribe
         self.pairingChanged = pairingChanged
         self.status = status
+        self.pendantChanged = pendantChanged
     }
 
     public func start(paired: Bool = false) throws {
@@ -276,6 +302,9 @@ public final class MacLinkServer: @unchecked Sendable {
                 let request = try MacLinkWire.open(data, as: MacLinkWire.Request.self, key: key)
                 if let challenge = request.challenge, request.recording == nil, request.audio.isEmpty {
                     if request.status == true {
+                        if let pendant = request.pendant {
+                            await pendantChanged(pendant)
+                        }
                         guard let result = await status(challenge) else { throw MacLinkError.unavailable }
                         try await reply(result, on: connection)
                         return
@@ -363,9 +392,9 @@ public final class MacLinkClient: @unchecked Sendable {
         return result.secret
     }
 
-    func workerStatus() async throws -> MacWorkerStatus {
+    func workerStatus(pendant: MacPendantStatus? = nil) async throws -> MacWorkerStatus {
         let challenge = UUID()
-        let request = MacLinkWire.Request(recording: nil, audio: Data(), challenge: challenge, status: true)
+        let request = MacLinkWire.Request(recording: nil, audio: Data(), challenge: challenge, status: true, pendant: pendant)
         let reply = try await send(request, timeout: .seconds(3))
         let status = try MacLinkWire.open(reply, as: MacWorkerStatus.self, key: key)
         guard status.challenge == challenge else { throw MacLinkError.invalidMessage }

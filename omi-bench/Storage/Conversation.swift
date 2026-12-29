@@ -1,16 +1,14 @@
 import Foundation
 
-extension Transcript {
-    // First appearance is stable within one run. Never imply a biometric match.
-    var aliases: [String: String] {
-        let names = ["Fox", "Otter", "Panda", "Wren", "Bear", "Lynx", "Koala", "Finch", "Hare", "Owl", "Puffin", "Seal"]
-        var result = [String: String]()
-        for segment in segments {
-            guard let speaker = segment.speaker, result[speaker] == nil else { continue }
-            let i = result.count
-            result[speaker] = names[i % names.count] + (i >= names.count ? " \(i / names.count + 1)" : "")
+extension Conversation {
+    var isComment: Bool { clip.source == "Comment" }
+
+    func isComment(on group: SavedGroup) -> Bool {
+        guard let anchor = comment?.anchor else { return false }
+        // Group IDs and transcript runs can change during replay and restore.
+        return group.draft.ranges.contains {
+            $0.recordingID == anchor.recordingID && $0.start <= anchor.start && anchor.start < $0.end
         }
-        return result
     }
 }
 
