@@ -1,14 +1,14 @@
 ---
 name: commit-all-chunks
-description: Commit every outstanding Git change in small, self-contained chunks when the Developer explicitly asks to commit all outstanding changes. Do not use for a routine single-change commit.
+description: Commit all current uncommitted changes in a requested scope in small, self-contained chunks.
 ---
 
 # Commit All Chunks
 
-Use this workflow only after the Developer explicitly asks to commit all current uncommitted changes. This request authorizes commits only, not edits or a push.
+Commit every current uncommitted change of the requested content in small self-contained chunks. If it wasn't specified what content to commit, and there are changes unrelated to the work you have done in this thread, then first ask if the developer wants all changes committed, or just the work that you have done. Make commits only; do not edit code without separate approval. If you find issues to be addressed along the way before committing, then proceed with all commits that make sense without those changes, and then stop to ask what to do about the things that ought to be fixed first.
 
-1. Inspect `git status`, staged and unstaged diffs, and untracked files. Do not change file contents. If preparation reveals something that needs a fix, ask before making that fix.
-2. If anything is staged, unstage it without changing the working tree. Choose the smallest self-contained remaining chunk, stage only that chunk, review the staged diff, and commit it. Repeat until every current uncommitted change is accounted for. Use patch staging when a file contains separate chunks.
-3. Give each commit a concise one-line summary, a blank line, then one bullet per line describing the chunk. Put no blank lines between bullets.
-4. Do not rerun full tests or validation between commits unless a command changed files after the validated state. Do not run formatters or other file-writing preparation commands. If a hook changes files, stop and ask before fixing or proceeding.
-5. Finish with a clean `git status`, or report exactly which changes could not be committed and why. Do not push unless separately requested.
+- Do not change file contents. Ask before fixing anything discovered during commit preparation.
+- Inspect staged and unstaged state and preserve the user's intended index boundaries where possible.
+- Choose the smallest self-contained remaining chunk, stage only that chunk, commit it, and repeat.
+- Use a concise summary message per commit, followed by one bullet per line with optional additional information, with no blank lines between bullets.
+- Finish with no uncommitted changes, or report exactly what could not be committed and why.
