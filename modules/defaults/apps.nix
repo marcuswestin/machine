@@ -21,6 +21,15 @@
       displayStyle = "i3Ordered"; # AeroSpace menu bar style: i3-style ordered workspace pills.
     };
 
+    "com.phosphor.app" = {
+      NSQuitAlwaysKeepsWindows = false; # Close windows on quit instead of restoring them.
+    };
+
+    "org.m0k.transmission" = {
+      CheckQuit = false; # Skip the quit confirmation.
+      InfoVisible = false; # Start with the transfer inspector hidden.
+    };
+
     "com.steipete.codexbar" = {
       # CodexBar 0.72.0: one provider icon with usage percentage, selected by
       # highest usage. Provider credentials stay in its writable private config.

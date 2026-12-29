@@ -13,13 +13,20 @@ function fixture() {
     cpSync(join(import.meta.dir, name), join(scripts, name));
   }
   const log = join(root, "calls");
-  writeFileSync(join(bin, "bun"), "#!/bin/bash\nprintf 'bun %s\\n' \"$*\" >> \"$TEST_LOG\"\n", { mode: 0o755 });
+  Bun.spawnSync(["git", "init", "-q", root]);
+  Bun.spawnSync(["git", "-C", root, "add", "scripts"]);
+  writeFileSync(
+    join(bin, "bun"),
+    "#!/bin/bash\nprintf 'bun %s\\n' \"$*\" >> \"$TEST_LOG\"\nif [[ \"$1 $2\" == \"scripts/sync-review.ts plan\" ]]; then printf '%s' \"$MOCK_REMOVALS\"; fi\n",
+    { mode: 0o755 },
+  );
   writeFileSync(
     join(bin, "just"),
     `#!/bin/bash
 printf 'just %s\\n' "$*" >> "$TEST_LOG"
 if [[ "$1" == _restart-plan ]]; then printf '%s\\n' "\${MOCK_PLAN:-}"; fi
 if [[ "$1" == _apply-to-machine && "\${FAIL_APPLY:-}" == 1 ]]; then exit 1; fi
+if [[ "$1" == setup-omi-bench && "\${FAIL_INSTALL:-}" == 1 ]]; then exit 1; fi
 `,
     { mode: 0o755 },
   );
@@ -76,6 +83,29 @@ test("full apply quits and restores only changed running apps", () => {
     expect(calls).not.toContain("open -gj -a Cursor");
     expect(calls).toContain("just diff settings");
     expect(result.stdout.toString()).toContain("Docker settings import, export, and apply are disabled for now.");
+  } finally {
+    rmSync(f.root, { recursive: true });
+  }
+});
+
+test("bootstrap installs the companion before removals and verifies after pruning", () => {
+  const f = fixture();
+  try {
+    const env = { MACHINE_BOOTSTRAP: "1", MACHINE_SYNC: "1", MOCK_REMOVALS: "Remove Continue" };
+    expect(f.run("y\n\n\n", env).exitCode).toBe(0);
+    const calls = f.calls().split("\n").filter(line => line.startsWith("just "));
+    expect(calls).toEqual([
+      "just _restart-plan",
+      "just _apply-to-machine",
+      "just setup-omi-bench",
+      "just _sync-removals",
+      "just prune",
+      "just diff settings",
+    ]);
+    writeFileSync(join(f.root, "calls"), "");
+    expect(f.run("y\n\n", { ...env, FAIL_INSTALL: "1" }).exitCode).toBe(1);
+    expect(f.calls()).not.toContain("just _sync-removals");
+    expect(f.calls()).not.toContain("just prune");
   } finally {
     rmSync(f.root, { recursive: true });
   }

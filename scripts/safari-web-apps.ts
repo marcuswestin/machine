@@ -33,7 +33,8 @@ export function installed(): WebApp[] {
 }
 
 function capture() {
-  const apps = installed();
+  const policy = JSON.parse(readFileSync(join(import.meta.dir, "../config/desktop-apps.json"), "utf8"));
+  const apps = installed().filter(app => !policy.ignore.includes(`web.${app.name}`));
   const output = JSON.stringify(apps, null, 2) + "\n";
   if (existsSync(manifest) && readFileSync(manifest, "utf8") === output) {
     console.log("Safari web apps already match the repo.");

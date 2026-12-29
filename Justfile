@@ -52,6 +52,11 @@ import-from-machine scope="all":
 setup-web-apps:
     @bun "{{ REPO }}/scripts/safari-web-apps.ts" apply
 
+# Build and install the Omi Bench Mac companion from this checkout.
+[group('Configure')]
+setup-omi-bench:
+    @bash "{{ REPO }}/scripts/setup-omi-bench.sh"
+
 # Edit the menu bar wallpaper, or apply a preset once with value flags.
 [group('Configure')]
 [positional-arguments]
@@ -293,6 +298,10 @@ _chezmoi-apply:
     @bash "{{ REPO }}/scripts/setup-handy.sh" "{{ REPO }}"
     @echo "Applying managed dotfiles with chezmoi..."
     chezmoi apply --force --no-tty --source "{{ REPO }}/home"
+    @for file in .continuerc.json config.ts config.yaml; do \
+      link="$HOME/.continue/$file"; \
+      if [[ -L "$link" && "$(readlink "$link")" == "{{ REPO }}/home/.dotfiles/continue/$file" ]]; then unlink "$link"; fi; \
+    done
     @echo "Docker settings import, export, and apply are disabled for now."
     @"{{ REPO }}/scripts/aerospace-reload-config.sh"
 

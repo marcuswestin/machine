@@ -23,6 +23,7 @@ export function appsForChanges(
     apps.add("ChatGPT");
   }
   if (/\[DIFF\] claude-/i.test(preferences)) apps.add("Claude");
+  if (/\[DIFF\] minecraft-launcher\./i.test(preferences)) apps.add("Minecraft");
   if (/\[UNKNOWN\] /i.test(preferences)) {
     throw new Error("App preferences could not be checked; resolve this before applying");
   }
@@ -48,6 +49,8 @@ export function appsForChanges(
     if (line.includes("bobko.aerospace")) apps.add("AeroSpace");
     if (line.includes("com.openai.chat")) apps.add("ChatGPT");
     if (line.includes("com.raycast.macos")) apps.add("Raycast");
+    if (line.includes("com.phosphor.app")) apps.add("Phosphor");
+    if (line.includes("org.m0k.transmission")) apps.add("Transmission");
   }
   const rows = JSON.parse(json) as { id: string; status: string; only_repo_keys?: string[]; diff_keys?: string[] }[];
   for (const row of rows) {
@@ -71,10 +74,6 @@ export function appsForChanges(
     if (row.id.startsWith("antigravity")) apps.add("Antigravity IDE");
     if (row.id.startsWith("iterm")) apps.add("iTerm");
     if (row.id.startsWith("handy")) apps.add("Handy");
-    if (row.id.startsWith("continue-")) {
-      apps.add("Grok Build");
-      apps.add("Visual Studio Code");
-    }
     if (row.id.startsWith("chrome-")) apps.add("Google Chrome");
   }
   return [...apps].sort();

@@ -9,7 +9,9 @@ requests priority between iCloud jobs. The iPhone bundle identifier used to loca
 Drive container is `OMI_IOS_BUNDLE_IDENTIFIER` in `Info.plist` (or the matching
 UserDefaults key).
 
-Build with `bash Mac/build.sh run` from the app folder. Open the status window
+Run `just setup-omi-bench` from the machine repo to install the Mac companion
+in Applications. Quit Omi Bench before replacing an existing build.
+For development, use `bash Mac/build.sh run` from the app folder. Open the status window
 from the Dock, Command–Tab or the waveform menu. Select **Install model**
 once to download Parakeet and Community-1. Choose a folder if
 your iPhone uses a custom export location. The target uses the pinned FluidAudio package and the

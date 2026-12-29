@@ -65,7 +65,7 @@ shell and preserve existing scripts unless a change calls for a rewrite.
   `.error.txt` files when a conversion fails). With no paths it reads
   `inventory-global/defaults/`; pass explicit paths as `just _plist-sidecars path …`
   when needed. Managed config—including Antigravity,
-  Continue, Claude Code (`~/.claude/settings.json` → `home/.dotfiles/claude/`),
+  Claude Code (`~/.claude/settings.json` → `home/.dotfiles/claude/`),
   Cursor (`~/.cursor/cli-config.json` → `home/.dotfiles/cursor/cli-config.json`,
   `~/.cursor/permissions.json` → `home/.dotfiles/cursor/permissions.json`; the
   permissions file must not define `terminalAllowlist` or `approvalMode` or it

@@ -371,7 +371,7 @@
     "command": "machineTools.splitLineAtCaret",
     "when": "editorTextFocus && !editorReadonly && vim.active && vim.mode == 'Normal' && !editorHasSelection && !editorHasMultipleSelections && !notebookEditorFocused && !inSearchEditor && !inDebugRepl && !suggestWidgetVisible && !findInputFocussed && !terminalFocus"
   },
-  // ⌘ ↩ │ Accept a visible Cursor suggestion or Continue jump.
+  // ⌘ ↩ │ Accept a visible Cursor suggestion.
   {
     "key": "cmd+enter",
     "command": "editor.action.acceptCursorTabSuggestion",
@@ -386,11 +386,6 @@
     "key": "cmd+enter",
     "command": "editor.action.inlineSuggest.commit",
     "when": "inInlineEditsPreviewEditor"
-  },
-  {
-    "key": "cmd+enter",
-    "command": "continue.acceptJump",
-    "when": "continue.jumpDecorationVisible && editorTextFocus"
   },
   {
     "key": "cmd+enter",
@@ -899,11 +894,6 @@
     "key": "alt+cmd+s",
     "command": "workbench.action.toggleUnifiedSidebarFromKeyboard",
     "when": "cursor.agentIdeUnification.enabled == true && !isAuxiliaryWindowFocusedContext"
-  },
-  {
-    "key": "tab",
-    "command": "-continue.acceptJump",
-    "when": "continue.jumpDecorationVisible && editorTextFocus"
   },
   {
     "key": "tab",

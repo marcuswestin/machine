@@ -13,10 +13,11 @@
       "cirruslabs/cli/tart"
       {
         name = "ollama";
-        # Continue's declared local models need the Ollama server at login.
+        # Keep the local Ollama server available at login.
         start_service = true;
       }
       "openjdk@17"
+      "pipx"
       "worktrunk"
     ];
 
@@ -69,5 +70,8 @@
     # the `/id<NNN>` segment of an App Store URL). Xcode is intentionally handled
     # by scripts/setup-xcode.sh instead, because new Apple IDs need `mas get`
     # (get-and-install) rather than `mas install` (previously gotten apps only).
+    masApps = {
+      "Apple Developer" = 640199958; # App Store ID for Apple's WWDC and developer news app.
+    };
   };
 }

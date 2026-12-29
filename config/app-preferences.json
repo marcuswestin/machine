@@ -1,4 +1,16 @@
 {
+  "minecraft-launcher": {
+    "path": "Library/Application Support/minecraft/launcher_settings.json",
+    "process": "/Applications/Minecraft.app/Contents/MacOS/launcher",
+    "settings": {
+      "channel": "release",
+      "locale": "en-US",
+      "quickPlayEnabled": true,
+      "useArm64JreIfSupported": true,
+      "useMagnifiedMode": false,
+      "whimsicalExperiencesEnabled": true
+    }
+  },
   "claude-appearance": {
     "path": "Library/Application Support/Claude/config.json",
     "process": "/Applications/Claude.app/Contents/MacOS/Claude",

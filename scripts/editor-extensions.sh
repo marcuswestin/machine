@@ -26,7 +26,10 @@ desired_extensions() {
 }
 
 local_only_extensions() {
-  grep -Ev '^[[:space:]]*(#|$)' "$local_only_file" | sort -fu
+  {
+    grep -Ev '^[[:space:]]*(#|$)' "$local_only_file"
+    jq -r '.ignore[] | select(startswith("editor.")) | ltrimstr("editor.")' "$repo_dir/config/desktop-apps.json"
+  } | sort -fu
 }
 
 list_extensions() {
@@ -51,7 +54,7 @@ extra_extensions() {
   local installed=""
 
   installed="$(list_extensions "$cli")"
-  installed="$(printf '%s\n' "$installed" | grep -vxFf <(local_only_extensions) || true)"
+  installed="$(printf '%s\n' "$installed" | grep -ivxFf <(local_only_extensions) || true)"
   comm -23 \
     <(printf '%s\n' "$installed") \
     <(desired_extensions "$editor_file")
@@ -66,11 +69,11 @@ install_extensions() {
   while IFS= read -r extension; do
     if output="$("$cli" --install-extension "$extension" 2>&1)"; then
       continue
+    else
+      status="$?"
+      printf '%s\n' "$output" >&2
+      return "$status"
     fi
-
-    status="$?"
-    printf '%s\n' "$output" >&2
-    return "$status"
   done < <(desired_extensions "$editor_file")
 }
 

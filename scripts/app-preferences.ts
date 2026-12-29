@@ -114,7 +114,13 @@ function savePreferences(file: string, desired: ObjectValue, name: string): Obje
   return next;
 }
 
-export function syncFile(file: string, desired: ObjectValue, apply: boolean, running: () => boolean): string[] {
+export function syncFile(
+  file: string,
+  desired: ObjectValue,
+  apply: boolean,
+  running: () => boolean,
+  app = "Claude",
+): string[] {
   let live: ObjectValue = {};
   let mode = 0o600;
   try {
@@ -130,7 +136,7 @@ export function syncFile(file: string, desired: ObjectValue, apply: boolean, run
   const differences = differingKeys(live, desired);
   if (!apply || differences.length === 0) return differences;
   if (running()) {
-    throw new Error("Quit Claude before applying its pending preferences, then rerun just apply-to-machine");
+    throw new Error(`Quit ${app} before applying its pending preferences, then rerun just apply-to-machine`);
   }
   mkdirSync(dirname(file), { recursive: true });
   const temporary = file + `.machine-${process.pid}.tmp`;
@@ -153,7 +159,7 @@ export function syncFile(file: string, desired: ObjectValue, apply: boolean, run
 
 if (import.meta.main) {
   const mode = process.argv[2] ?? "check";
-  // apply-unless-running is the partial apply: Claude rewrites this file on quit, so a
+  // apply-unless-running is the partial apply: apps may rewrite these files on quit, so a
   // write while it runs would be lost; leave those keys reported as pending instead.
   if (!["apply", "apply-unless-running", "check", "save"].includes(mode)) {
     throw new Error("usage: app-preferences.ts [check|apply|apply-unless-running|save]");
@@ -167,6 +173,7 @@ if (import.meta.main) {
   let failed = false;
   let saved = false;
   for (const [name, target] of Object.entries(manifest)) {
+    const app = name === "minecraft-launcher" ? "Minecraft" : "Claude";
     try {
       if (mode === "save") {
         const next = savePreferences(join(process.env.MACHINE_HOME ?? homedir(), target.path), target.settings, name);
@@ -181,7 +188,7 @@ if (import.meta.main) {
         // -a: macOS pgrep otherwise skips its ancestors, missing Claude when run from Claude Code.
         const result = spawnSync("pgrep", ["-a", "-f", expression]);
         if (result.status !== 0 && result.status !== 1) {
-          throw new Error("Could not determine whether Claude is running");
+          throw new Error(`Could not determine whether ${app} is running`);
         }
         return result.status === 0;
       };
@@ -191,10 +198,11 @@ if (import.meta.main) {
         target.settings,
         writes,
         running,
+        app,
       );
       if (!writes) {
         if (mode === "apply-unless-running" && differences.length > 0) {
-          console.log(`[PENDING] ${name}: Claude is running; run just apply-to-machine to restart it and apply`);
+          console.log(`[PENDING] ${name}: ${app} is running; run just apply-to-machine to restart it and apply`);
         }
         if (differences.length === 0) continue;
         const file = join(process.env.MACHINE_HOME ?? homedir(), target.path);

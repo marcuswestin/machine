@@ -25,9 +25,13 @@ trap 'rm -f "$brewfile" "$desired_casks" "$desired_formulae"' EXIT
 
 nix "${nix_flags[@]}" --option warn-dirty false eval --raw ".#darwinConfigurations.${host}.config.homebrew.brewfile" > "$brewfile"
 
+ignored_packages() {
+  jq -r --arg prefix "homebrew.$1." '.ignore[] | select(startswith($prefix)) | ltrimstr($prefix)' config/desktop-apps.json
+}
+
 awk -F'"' '/^cask "/ { print $2 }' "$brewfile" | sort -fu > "$desired_casks"
 desired_cask_aliases="$(
-  awk -F'"' '/^cask "/ { print $2 }' "$brewfile" \
+  { cat "$desired_casks"; ignored_packages cask; } \
     | awk '{ print; sub(/^.*\//, ""); print }' \
     | sort -fu
 )"
@@ -48,7 +52,7 @@ installed_casks="$(brew list --cask | canonical_casks | sort -fu)"
 desired_cask_aliases="$(printf '%s\n' "$desired_cask_aliases" | canonical_casks | sort -fu)"
 extra_casks="$(comm -23 <(printf '%s\n' "$installed_casks") <(printf '%s\n' "$desired_cask_aliases"))"
 
-awk -F'"' '/^brew "/ { print $2 }' "$brewfile" | sort -fu > "$desired_formulae"
+{ awk -F'"' '/^brew "/ { print $2 }' "$brewfile"; ignored_packages formula; } | sort -fu > "$desired_formulae"
 installed_formulae="$(
   brew leaves --installed-on-request 2>/dev/null || brew leaves
 )"

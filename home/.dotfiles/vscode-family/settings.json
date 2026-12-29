@@ -300,9 +300,6 @@
   "chatgpt.followUpQueueMode": "queue",
   "chatgpt.composerEnterBehavior": "enter",
   "chatgpt.reviewDelivery": "inline",
-  "continue.enableNextEdit": true,
-  "continue.enableTabAutocomplete": true,
-  "continue.showInlineTip": false,
   "github.copilot.enable": {
     "*": true,
     "markdown": false,
@@ -333,26 +330,6 @@
     "https://raw.githubusercontent.com/": true,
     "https://schemastore.azurewebsites.net/": true,
     "https://www.schemastore.org/": true
-  },
-  "yaml.schemas": {
-    "file:///Users/ro/.cursor/extensions/continue.continue-1.2.22-darwin-arm64/config-yaml-schema.json": [
-      ".continue/**/*.yaml"
-    ],
-    "file:///Users/ro/.vscode/extensions/continue.continue-1.2.22-darwin-arm64/config-yaml-schema.json": [
-      ".continue/**/*.yaml"
-    ],
-    "file:///Users/ro/.cursor/extensions/continue.continue-1.2.24-darwin-arm64/config-yaml-schema.json": [
-      ".continue/**/*.yaml"
-    ],
-    "file:///Users/ro/.cursor/extensions/continue.continue-2.0.0-darwin-arm64/config-yaml-schema.json": [
-      ".continue/**/*.yaml"
-    ],
-    "file:///Users/ro/.vscode/extensions/continue.continue-1.2.24-darwin-arm64/config-yaml-schema.json": [
-      ".continue/**/*.yaml"
-    ],
-    "file:///Users/ro/.vscode/extensions/continue.continue-2.0.0-darwin-arm64/config-yaml-schema.json": [
-      ".continue/**/*.yaml"
-    ]
   },
   "cursor.composer.shouldChimeAfterChatFinishes": true,
   // Agent "Queue Messages": queue = send after current message; stop-and-send = interrupt.

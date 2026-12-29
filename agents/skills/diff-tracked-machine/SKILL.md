@@ -30,7 +30,7 @@ Use **`git diff` / `git status`** separately when the task is ordinary version c
    - **Tracked drift sections:** Homebrew leaves/casks, Mac App Store apps, undeclared editor extensions, and **chezmoi diff** — template or target edits live in `home/` (then `just apply-to-machine dotfiles` after updating the repo).
    - **`merge-in-settings` section:** keys or files only on the machine vs repo-owned JSON; symlink-OK lines mean live already resolves to the repo file.
 
-3. **Recommend JSON merge into repo** when live `Application Support` (or `~/.continue`, etc.) **diverges** from the canonical repo file (broken symlink or edits outside the repo copy). Start with the guided command; use the hidden expert command only for a reviewed special case:
+3. **Recommend JSON merge into repo** when live `Application Support` settings **diverge** from the canonical repo file (broken symlink or edits outside the repo copy). Start with the guided command; use the hidden expert command only for a reviewed special case:
 
    | Goal                                      | Command                                                                                                                                                      |
    | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

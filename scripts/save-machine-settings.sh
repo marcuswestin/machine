@@ -31,7 +31,7 @@ if [[ "$scope" == all || "$scope" == codex ]]; then
   bun scripts/codex-config-sync.ts save
 fi
 if [[ "$scope" == all || "$scope" == claude ]]; then
-  printf '\nReview declared Claude Desktop preferences (config/app-preferences.json):\n'
+  printf '\nReview declared app preferences (config/app-preferences.json):\n'
   bun scripts/app-preferences.ts save
 fi
 if [[ "$scope" == all || "$scope" == browser ]]; then

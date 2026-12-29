@@ -31,6 +31,9 @@ removals=""
 if [[ "${MACHINE_SYNC:-}" == 1 ]]; then
   removals="$(bun scripts/sync-review.ts plan)"
 fi
+if [[ "${MACHINE_BOOTSTRAP:-}" == 1 ]]; then
+  plan="${plan:+$plan$'\n'}OmiBenchMac"
+fi
 if [[ -n "$plan" ]]; then
   while IFS= read -r app; do
     if [[ "$app" == Docker ]]; then continue; fi
@@ -56,6 +59,7 @@ ${plan:-   None detected.}
    Docker settings import, export, and apply are disabled for now.
 3. Be ready for sudo and native permission/import prompts. This runs the full
    apply-to-machine: system defaults, missing packages, dotfiles, and editor extensions.
+   ${MACHINE_BOOTSTRAP:+Bootstrap also installs Omi Bench and offers a separate prune review.}
 4. Before continuing, save the current Thaw layout and configuration into
    a profile and export that profile to Desktop as a backup. Keep the backup
    outside the repo. On a fresh Mac with no Thaw setup, there is nothing to
@@ -73,6 +77,10 @@ fi
 
 app_running() {
   local app="$1" state
+  if [[ "$app" == OmiBenchMac ]]; then
+    pgrep -x OmiBenchMac >/dev/null
+    return
+  fi
   if [[ "$app" == "Grok Build" ]]; then
     state="$(osascript -e 'application id "com.todesktop.230313mzl4w4u92" is running')" || {
       printf 'Could not check whether Grok Build is running.\n' >&2
@@ -132,13 +140,19 @@ done
 printf '\nStep 2 of 4 — Apply repository settings\n'
 # Native imports retain their content hashes; only the acknowledgement UI changes.
 export MACHINE_SETTINGS_INTERACTIVE=1 MACHINE_APPLY_MODE=full
-if ! just _apply-to-machine; then
+apply_settings() {
+  just _apply-to-machine || return
+  if [[ "${MACHINE_BOOTSTRAP:-}" == 1 ]]; then
+    just setup-omi-bench
+  fi
+}
+if ! apply_settings; then
   printf '\nApply stopped. The failed step above remains incomplete.\n' >&2
   for app in "${previously_running[@]}"; do
     printf 'Restoring %s in the background...\n' "$app"
     restore_app "$app"
   done
-  printf 'Resolve its reported issue, then rerun just apply-to-machine.\n' >&2
+  printf 'Resolve the reported issue, then rerun the same setup command.\n' >&2
   printf 'Approve any native permission or import prompts through macOS; no consent is bypassed.\n' >&2
   exit 1
 fi
@@ -156,6 +170,9 @@ if [[ -n "$removals" ]]; then
     exit 1
   fi
   just _sync-removals
+fi
+if [[ "${MACHINE_BOOTSTRAP:-}" == 1 ]]; then
+  just prune
 fi
 just diff settings
 printf 'Settings checks finished. Preparing the final visual checklist...\n'

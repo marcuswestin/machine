@@ -10,6 +10,12 @@ Run `just` or `just help` for all public commands. The Core group comes last.
 3. `just c-sync` applies the checked-out settings and selected removals. It
    requires an explicit Y before continuing with uncommitted changes.
 
+The `up.sh` entrypoint pulls the repo, installs the toolchain with a partial
+apply, then runs the guided sync. It builds the local Omi Bench companion,
+applies selected removals and offers a separate review of remaining prune
+candidates before verifying settings. Install manual apps such as Phosphor
+separately.
+
 Run only the steps you need. Commands that compare or validate state do not
 apply settings. `just discover` writes only ignored local reports.
 
@@ -47,6 +53,12 @@ and current removal candidates. Use `just app track NAME` for an app installed
 manually. This records its name and bundle ID in `config/desktop-apps.json`
 for future comparisons. For automatic installation, declare the matching
 Homebrew cask in `modules/apps.nix` or import the Safari web app recipe.
+
+Use the `ignore` list in `config/desktop-apps.json` for software managed outside
+this repo. Ignored items stay out of import and prune decisions on either Mac.
+Use `app.<bundle ID>`, `web.<Safari app name>`, `homebrew.formula.<name>`,
+`homebrew.cask.<token>` or `editor.<publisher.extension>`. An editor entry
+applies to both editors. Keep ignored items out of install and removal lists.
 
 Use `just app retire NAME` to mark a standalone app for removal. If you already
 uninstalled an app on the reference Mac, run `just import-from-machine removals`

@@ -18,10 +18,9 @@ main() {
   # restart plan already need bun, taplo, and chezmoi, so borrow them from nixpkgs.
   info "Running just partial-apply-to-machine"
   nix_cmd shell nixpkgs#just nixpkgs#bun nixpkgs#taplo nixpkgs#chezmoi -c just partial-apply-to-machine
-  # Pass 2 is the guided full apply (Thaw import, display layout, verification);
-  # the Justfile PATH now finds the declared tools in /run/current-system/sw/bin.
-  info "Running just apply-to-machine"
-  nix_cmd shell nixpkgs#just -c just apply-to-machine
+  # Pass 2 uses the installed tools for guided setup, removals and verification.
+  info "Running just c-sync with local app setup and prune review"
+  MACHINE_BOOTSTRAP=1 nix_cmd shell nixpkgs#just -c just c-sync
 }
 
 main "$@"

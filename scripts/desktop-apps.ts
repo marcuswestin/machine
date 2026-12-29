@@ -9,7 +9,7 @@ type App = { name: string; id: string };
 type Bundle = App & { path: string; protected: boolean };
 type Cask = { name: string; args?: { appdir?: string } };
 type Artifact = { app?: unknown[]; uninstall?: { delete?: string[] }[] };
-type Policy = { manual: App[]; retired: (App | WebApp)[]; remove: string[] };
+type Policy = { manual: App[]; retired: (App | WebApp)[]; ignore: string[]; remove: string[] };
 const root = join(import.meta.dir, "..");
 const policyPath = join(root, "config/desktop-apps.json");
 const modules = join(root, "modules/apps.nix");
@@ -85,8 +85,8 @@ function inventory() {
     for (const path of paths) managed.add(path);
     if (cask && paths.length && paths.every(path => !existsSync(path))) missing.push(cask.name);
   }
-  const apps = bundles();
-  const web = installedWebApps();
+  const apps = bundles().filter(app => !policy.ignore.includes(`app.${app.id}`));
+  const web = installedWebApps().filter(app => !policy.ignore.includes(`web.${app.name}`));
   const standalone = apps.filter(app => !app.protected && !managed.has(app.path));
   const candidates = standalone.filter(app =>
     !policy.manual.some(item => item.id === app.id)
@@ -122,7 +122,9 @@ function report(state: ReturnType<typeof inventory>) {
     if (!state.apps.some(item => item.id === app.id)) console.log(`[MISSING] Manual install ${app.name}`);
   }
   for (const token of state.installed) {
-    if (!state.declared.has(token)) console.log(`[PRUNE] Homebrew cask ${token}`);
+    if (!state.declared.has(token) && !policy.ignore.includes(`homebrew.cask.${token}`)) {
+      console.log(`[PRUNE] Homebrew cask ${token}`);
+    }
   }
   for (const path of state.removals) console.log(`[PRUNE] Move to Trash ${path}`);
 }

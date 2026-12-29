@@ -7,7 +7,7 @@ import { manifest, type WebApp } from "./safari-web-apps";
 const root = join(import.meta.dir, "..");
 const policyPath = join(root, "config/desktop-apps.json");
 type App = { name: string; id: string };
-type Policy = { manual: App[]; retired: (App | WebApp)[]; remove: string[] };
+type Policy = { manual: App[]; retired: (App | WebApp)[]; ignore: string[]; remove: string[] };
 const policy: Policy = JSON.parse(readFileSync(policyPath, "utf8"));
 const webApps: WebApp[] = JSON.parse(readFileSync(manifest, "utf8"));
 const mode = process.argv[2];
@@ -19,12 +19,14 @@ function run(...args: string[]) {
 }
 
 function validate() {
-  if (!Array.isArray(policy.remove) || !Array.isArray(policy.manual) || !Array.isArray(policy.retired)) {
+  if (![policy.remove, policy.manual, policy.retired, policy.ignore].every(Array.isArray)) {
     throw new Error("Invalid desktop app policy.");
   }
   const keys = new Set<string>();
   for (const app of [...policy.manual, ...webApps, ...policy.retired]) {
     const key = "id" in app ? app.id : app.name;
+    const ignored = "id" in app ? `app.${app.id}` : `web.${app.name}`;
+    if (policy.ignore.includes(ignored)) throw new Error(`Conflicting ignore decision for ${app.name}`);
     if (!key || !app.name || keys.has(key)) throw new Error(`Duplicate or invalid app decision for ${app.name}`);
     keys.add(key);
   }
@@ -33,6 +35,27 @@ function validate() {
     readFileSync(join(root, `home/.dotfiles/vscode-family/extensions${suffix}.txt`), "utf8").split("\n")
   );
   const local = readFileSync(join(root, "config/editor-extensions/local-only.txt"), "utf8").split("\n");
+  const ignored = new Set<string>();
+  for (const key of policy.ignore) {
+    if (
+      !/^(?:app\.[\w.-]+|web\..+|editor\.[\w-]+\.[\w.-]+|homebrew\.(?:formula|cask)\.[\w@+./-]+)$/.test(key)
+      || ignored.has(key)
+    ) throw new Error(`Invalid or duplicate ignore entry: ${key}`);
+    ignored.add(key);
+    if (key.startsWith("editor.")) {
+      const id = key.slice("editor.".length).toLowerCase();
+      if (extensions.flat().some(item => item.trim().toLowerCase() === id)) {
+        throw new Error(`Cannot ignore a declared extension: ${key}`);
+      }
+      local.push(id);
+    }
+    if (key.startsWith("homebrew.")) {
+      const name = key.split(".").slice(2).join(".");
+      if (modules.includes(`"${name}"`) || modules.includes(`/${name}"`)) {
+        throw new Error(`Cannot ignore a declared package: ${key}`);
+      }
+    }
+  }
   const seen = new Set<string>();
   for (const key of policy.remove) {
     const match = /^(homebrew\.(?:formula|cask)|editor\.(?:VS Code|Grok Build))\.([\w@+./-]+)$/.exec(key);
@@ -43,7 +66,7 @@ function validate() {
     const tracked = owner.startsWith("editor.")
       ? [...extensions[0], ...extensions[editor], ...local].some(id => id.trim().toLowerCase() === name.toLowerCase())
       : modules.includes(`"${name}"`) || modules.includes(`/${name}"`);
-    if (tracked) throw new Error(`Cannot remove a declared item: ${key}`);
+    if (tracked || ignored.has(key)) throw new Error(`Cannot remove a declared or ignored item: ${key}`);
   }
 }
 

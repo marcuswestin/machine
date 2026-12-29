@@ -365,7 +365,7 @@ u
    Cursor's redirect to Agent Chat is disabled. With editor text focused, Command-K jumps to the top instead.
 
 ⌘ ↩
-   Accept a Cursor suggestion or Continue jump
+   Accept a Cursor suggestion
 
 ⌘ N, ⌘ N
    Start an agent from the empty agent workspace

@@ -328,14 +328,6 @@ const TARGETS: Target[] = [
     write_flag: "docker",
   },
   {
-    id: "continue-continuerc",
-    repo: ["home", ".dotfiles", "continue", ".continuerc.json"],
-    live: [[".continue", ".continuerc.json"]],
-    parse: parseJson,
-    dict_merge: true,
-    write_jsonc: false,
-  },
-  {
     id: "iterm-dynamic-profile",
     repo: ["home", ".dotfiles", "iterm2", "dynamic-profiles", "machine.json"],
     live: [
@@ -352,18 +344,6 @@ const TARGETS: Target[] = [
     parse: parseJson,
     dict_merge: true,
     write_jsonc: false,
-  },
-  {
-    id: "continue-config-yaml",
-    repo: ["home", ".dotfiles", "continue", "config.yaml"],
-    live: [[".continue", "config.yaml"]],
-    kind: "text",
-  },
-  {
-    id: "continue-config-ts",
-    repo: ["home", ".dotfiles", "continue", "config.ts"],
-    live: [[".continue", "config.ts"]],
-    kind: "text",
   },
 ];
 

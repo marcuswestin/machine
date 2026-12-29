@@ -1,5 +1,11 @@
 {
-  "manual": [],
-  "retired": [],
-  "remove": []
+  "manual": [
+    { "name": "OmiBenchMac", "id": "local.omibench.mac" },
+    { "name": "Phosphor", "id": "com.phosphor.app" }
+  ],
+  "retired": [
+    { "name": "Omi", "id": "com.omi.computer-macos" }
+  ],
+  "ignore": ["editor.devtao.dev-tao-org"],
+  "remove": ["editor.VS Code.continue.continue", "editor.Grok Build.continue.continue"]
 }

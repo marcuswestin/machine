@@ -19,6 +19,16 @@ test("only changed app settings enter the restart plan", () => {
     .toEqual(["AeroSpace", "ChatGPT", "Claude", "Stats"]);
 });
 
+test("changed launcher and desktop preferences select their owning apps", () => {
+  expect(appsForChanges(
+    "",
+    "[DIFF] minecraft-launcher.quickPlayEnabled: current=false -> repo=true",
+    "",
+    "[DIFF] com.phosphor.app.NSQuitAlwaysKeepsWindows\n[DIFF] org.m0k.transmission.CheckQuit",
+    "[]",
+  )).toEqual(["Minecraft", "Phosphor", "Transmission"]);
+});
+
 test("a changed Raycast hotkey restarts Raycast during full apply", () => {
   expect(appsForChanges("", "", "", "[DIFF] com.raycast.macos: 4 declared keys, 1 differing/unset", "[]"))
     .toEqual(["Raycast"]);
