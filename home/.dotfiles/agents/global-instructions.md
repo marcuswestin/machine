@@ -5,9 +5,9 @@
 - For one-off searches, file inspection, process checks, timing, and simple text
   or JSON queries, start with shell commands and installed tools such as `rg`,
   `jq`, `sed`, `awk`, and `time`.
-- Use Python when a task needs its libraries, substantial data processing, or
-  logic that would be less clear or less reliable in shell. Do not write a
-  Python wrapper around a command that can be run directly.
+- Prefer TypeScript with Bun for scripts and automation beyond simple shell
+  commands. Use Python only for a concrete reason, such as a required Python
+  library, PyTorch, or a Python-based AI workflow.
 - Follow a repository's existing tools and conventions when they provide a
   better fit for the task.
 

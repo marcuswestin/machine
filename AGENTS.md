@@ -4,6 +4,11 @@ This repo is a personal declarative macOS machine setup. Treat it as an
 operational repo: small changes, concrete validation, and no broad rewrites
 unless asked.
 
+Prefer TypeScript with Bun for new scripts and automation. Use Python only
+when there is a concrete reason, such as a required Python library, PyTorch,
+or an existing Python-based AI workflow. Keep simple one-off commands in the
+shell and preserve existing scripts unless a change calls for a rewrite.
+
 ## Primary Workflow
 
 - Run `just help` to list all recipes.
