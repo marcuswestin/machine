@@ -147,3 +147,4 @@
 - 2026-12-28 18:08 EST · Simulator QA · Retried after CoreSimulator service trouble. All 18 dark-mode launches completed.
 - 2026-12-28 18:08 EST · Integration · Updated tap feedback, release status and storage, battery and summary notifications. Passed 196 host tests and four network tests. Signed phone resumed imports.
 - 2026-12-28 18:08 EST · Mac design · Reviewed rendered overview and conversation library mockups with synthetic content.
+- 2026-12-28 19:03 EST · Pendant markers · Recorded the four intended actions and cleared 45 existing markers at Ro’s request. Verified zero markers after relaunch and resumed background imports.

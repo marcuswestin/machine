@@ -63,3 +63,14 @@ The shorter minimum added 15 short-line labels and lost none. Neither variant ch
 - Keep [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) and [Community-1](https://github.com/FluidInference/FluidAudio/blob/main/Documentation/Diarization/GettingStarted.md) as the offline baseline. Score English first, then Swedish and Latvian. Compare short replies, missed speech, overlapping speakers and word timing on the same labeled recordings.
 - Compare [Sortformer](https://github.com/FluidInference/FluidAudio/blob/main/Documentation/Diarization/Sortformer.md) for live speaker turns. Test [SpeakerManager](https://github.com/FluidInference/FluidAudio/blob/main/Documentation/Diarization/SpeakerManager.md) for opt-in identity across sessions. Track false matches and leave ambiguous voices unassigned.
 - Test a small [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/blob/master/README.md) keyword list against finalized transcript rules and [streaming Parakeet](https://github.com/FluidInference/FluidAudio/blob/main/Documentation/ASR/GettingStarted.md). Measure accidental activations, missed commands and response time on live audio. A delayed pendant import can support retrospective analysis. Immediate actions need a live input.
+
+## Pendant tap stages
+
+The app currently saves the final stage and first tap time. The intended actions are
+
+1. **Run an action.** Interpret a spoken request, such as a Siri action or sending a text.
+2. **Bookmark.** Mark the moment for later review.
+3. **End the conversation and add context.** Close the conversation at the marker. Attach the following dictation to that conversation as a personal note, including who was present, details to remember and interpretations that the transcript alone misses. Keep it separate from the participants’ dialogue.
+4. **Start important dictation.** Capture a standalone note marked as important.
+
+Store interpretations separately from raw markers. Allow a new mapping to apply to future taps or to reprocess selected historical taps. Reprocessing can update notes and conversation boundaries. Only a live request can trigger an external action.
