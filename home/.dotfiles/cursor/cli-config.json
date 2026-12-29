@@ -1,11 +1,4 @@
 {
-  "version": 1,
-  "editor": { "vimMode": false },
-  "notifications": true,
-  "hints": true,
-  "rewind": false,
-  "suggestNextPrompt": false,
-  "hasChangedDefaultModel": false,
   "permissions": {
     "allow": [
       "Shell(./agent)",
@@ -48,7 +41,58 @@
     ],
     "deny": []
   },
+  "version": 1,
+  "editor": {
+    "vimMode": false
+  },
+  "display": {
+    "showLineNumbers": false,
+    "showThinkingBlocks": false,
+    "showStatusIndicators": false,
+    "showStatusLineRunningTime": false,
+    "mode": "zen"
+  },
+  "notifications": true,
+  "hints": true,
+  "modelSlashCommands": true,
+  "steering": true,
+  "rewind": false,
+  "hasChangedDefaultModel": false,
+  "exploreSubagentModel": "default",
+  "network": {
+    "useHttp1ForAgent": false
+  },
   "approvalMode": "auto-review",
+  "autoAcceptWebSearch": false,
+  "sandbox": {
+    "mode": "disabled",
+    "networkAccess": "user_config_with_defaults"
+  },
+  "runEverythingSettingsPromptStreak": 0,
+  "attribution": {
+    "attributeCommitsToAgent": true,
+    "attributePRsToAgent": true
+  },
+  "webFetchDomainAllowlist": [
+    "api.github.com",
+    "cdn.jsdelivr.net",
+    "docs.docker.com",
+    "docs.rs",
+    "dprint.dev",
+    "gist.githubusercontent.com",
+    "github.com",
+    "handy.computer",
+    "iterm2.com",
+    "just.systems",
+    "manual.raycast.com",
+    "nikitabobko.github.io",
+    "plugins.dprint.dev",
+    "raw.githubusercontent.com",
+    "registry.npmjs.org",
+    "taplo.tamasfe.dev",
+    "unpkg.com"
+  ],
+  "suggestNextPrompt": false,
   "terminalAllowlist": [
     "./agent",
     "cd",
@@ -90,28 +134,5 @@
     "bash -n",
     "chezmoi"
   ],
-  "mcpAllowlist": [],
-  "sandbox": { "mode": "disabled", "networkAccess": "user_config_with_defaults" },
-  "runEverythingSettingsPromptStreak": 0,
-  "network": { "useHttp1ForAgent": false },
-  "webFetchDomainAllowlist": [
-    "api.github.com",
-    "cdn.jsdelivr.net",
-    "docs.docker.com",
-    "docs.rs",
-    "dprint.dev",
-    "gist.githubusercontent.com",
-    "github.com",
-    "handy.computer",
-    "iterm2.com",
-    "just.systems",
-    "manual.raycast.com",
-    "nikitabobko.github.io",
-    "plugins.dprint.dev",
-    "raw.githubusercontent.com",
-    "registry.npmjs.org",
-    "taplo.tamasfe.dev",
-    "unpkg.com"
-  ],
-  "attribution": { "attributeCommitsToAgent": true, "attributePRsToAgent": true }
+  "mcpAllowlist": []
 }
