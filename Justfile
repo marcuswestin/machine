@@ -13,13 +13,12 @@ help scope="core":
       core)
         cat <<'CORE'
     Core
-    1. just one    → diff                 Compare this Mac with the repo.
-    2. just two    → import-from-machine  Keep selected local changes in the repo.
-    3. just three  → prune                Preview removals and confirm if desired.
-    4. just four   → update               Update packages and refresh pins.
-    5. just five   → prepare              Format changed files and check the repo.
-    6. just six    → apply-to-machine     Apply settings and confirm app restarts.
+    1. just one    → prep-review  Collect local inventory and app activity.
+    2. just two    → review       Review decisions with Codex, fix and validate.
+    3. just three  → sync         Apply the reviewed repo and selected removals.
 
+    just update           Update packages and pins separately.
+    just diff             Compare without editing.
     just check machine    Check this Mac's health.
     just help all         Show every command.
     CORE
@@ -31,18 +30,39 @@ help scope="core":
 [private]
 core: help
 
+# Prepare the ignored local evidence for the CLI or desktop review.
+[group('Core')]
+prep-review:
+    @bash "{{ REPO }}/scripts/prepare-review.sh"
+
+# Start the interactive local review with Codex.
+[group('Core')]
+review:
+    @exec codex --cd "{{ REPO }}" --sandbox workspace-write --ask-for-approval on-request "Read AGENTS.md and agents/skills/machine-sync/SKILL.md. Use the machine-sync skill to guide this review. Start with the read-only inventory and wait for my decisions."
+
+# Collect a local app-activity summary without starting Codex or requesting sudo.
+[group('Inspect')]
+activity:
+    @bun "{{ REPO }}/scripts/app-activity.ts"
+
 [private]
-alias one := diff
+alias one := prep-review
 [private]
-alias two := import-from-machine
+alias two := review
 [private]
-alias three := prune
+alias three := sync
 [private]
-alias four := update
-[private]
-alias five := prepare
-[private]
-alias six := apply-to-machine
+alias agent := review
+
+# Review the settings to apply and record selected removals without uninstalling.
+[group('Core')]
+review-out:
+    @bun "{{ REPO }}/scripts/sync-review.ts" choose
+
+# Apply the repo, then remove only reviewed items after a successful apply.
+[group('Core')]
+sync:
+    @MACHINE_SYNC=1 bash "{{ REPO }}/scripts/settings-apply.sh"
 
 # Apply repo settings to this Mac. Confirm app restarts first.
 [group('Core')]
@@ -212,12 +232,20 @@ prepare:
     files=()
     while IFS= read -r -d '' path; do
       if [[ -f "$path" && ! -L "$path" ]]; then files+=("./$path"); fi
-    done < <(git diff --name-only --diff-filter=ACMR -z HEAD)
+    done < <(git diff --name-only --diff-filter=ACMR -z HEAD; git ls-files -z --others --exclude-standard)
     if (( ${#files[@]} > 0 )); then
       dprint fmt --allow-no-files -- "${files[@]}"
     fi
     git diff --check HEAD
+    bun "{{ REPO }}/scripts/sync-review.ts" validate
+    taplo lint config/codex/config.toml
+    bun test scripts/*.test.ts
+    node --test extensions/machine-tools/*.test.js
     just check repo
+    git --no-pager diff --stat HEAD
+    git status --short
+    git --no-pager diff HEAD -- modules/apps.nix config/desktop-apps.json config/safari-web-apps.json
+    bun "{{ REPO }}/scripts/sync-review.ts" plan
 
 # Format repo files with dprint.
 [group('Develop')]
@@ -298,7 +326,16 @@ _settings-check:
 _prune-removals-diff:
     @just _prune-homebrew-diff
     @just _prune-editor-extensions-diff
+    @just _retired-apps
+
+_retired-apps:
     @bun "{{ REPO }}/scripts/desktop-apps.ts" plan
+
+_sync-removals:
+    @bun "{{ REPO }}/scripts/sync-review.ts" validate
+    @bun "{{ REPO }}/scripts/desktop-apps.ts" apply
+    @scripts/editor-extensions.sh prune-selected
+    @scripts/prune-homebrew.sh selected "{{ HOST }}"
 
 _doctor *args:
     @bun "{{ REPO }}/scripts/doctor.ts" {{ args }}

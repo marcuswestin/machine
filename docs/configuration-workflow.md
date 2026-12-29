@@ -1,17 +1,24 @@
 # Configuration workflow
 
 Run `just` or `just help` for core commands and `just help all` for the full list.
-Use `just one` through `just six` as shortcuts for the numbered steps. Run only
-the steps you need. Commands that compare or
-validate state do not apply settings. `just discover` writes only ignored local
-reports; it never promotes a candidate into active configuration.
+
+1. `just one` prepares ignored inventory and usage reports. It requests sudo
+   for the system log query only. Use `just activity` for an unprivileged refresh.
+2. `just two` starts an interactive Codex review using the [machine sync skill](../agents/skills/machine-sync/SKILL.md).
+   In the desktop app, invoke `$machine-sync` in this checkout. Record approved
+   changes and validation results in [the journal](machine-journal.md).
+3. `just three` applies the checked-out settings and selected removals. It
+   requires an explicit Y before continuing with uncommitted changes.
+
+Run only the steps you need. Commands that compare or validate state do not
+apply settings. `just discover` writes only ignored local reports.
 
 - `just apply-to-machine [full|dotfiles]`: repo → Mac. Full (the default) asks
   `[Y/n]` before restarting affected apps, then guides native imports. Dotfiles
   limits the scope to chezmoi, Handy's pinned model, and AeroSpace reload.
 - `just partial-apply-to-machine`: repo → Mac without quitting or restarting apps.
   It installs missing packages and writes all settings files it safely can.
-- `just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps|removals]`: Mac → repo.
+- `just import-from-machine [all|apps|browser|codex|claude|thaw|raycast|files|web-apps|removals]`: Mac → repo.
   Interactively reviews portable values and writes only selected declarations.
   It never applies, stages, commits, or pushes.
 - `just setup-web-apps`: create missing Safari web apps.
@@ -19,7 +26,11 @@ reports; it never promotes a candidate into active configuration.
   comparison. Snapshot compares an earlier ignored capture with this Mac.
 - `just check [all|repo|machine]`: validate repo source and machine health.
   `just check machine --json` emits structured health results.
-- `just prepare`: format changed tracked files and validate the repo before committing.
+- `just review-out`: review the outgoing diff and record removal choices in `config/desktop-apps.json`.
+- `just prepare`: format changed files, check decisions, run tests and show the proposed changes.
+- `just sync`: apply the repo after confirmation. Only after a successful apply,
+  remove reviewed packages, extensions and retired apps that are still candidates.
+  Unselected items stay installed. Use `just update` separately for package upgrades.
 - `just discover [global|apps|snapshot [tracked|global]]`: find unmanaged
   candidates or capture ignored local inventory for later review.
 - `just update [all|casks [cask…]]`: update Homebrew pins and packages, or
