@@ -177,23 +177,29 @@ struct Browse: View {
                 }
             }
             if let count = entry.historyCount {
-                ForEach(entry.moments) { moment in
-                    Divider()
-                    Button {
-                        path.append(route(for: moment))
-                    } label: {
-                        HStack {
-                            Text(moment.title).lineLimit(2)
-                            Spacer()
-                            Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+                if !entry.moments.isEmpty {
+                    MomentPills {
+                        ForEach(entry.moments) { moment in
+                            Button {
+                                path.append(route(for: moment))
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(moment.title).lineLimit(2)
+                                    if let offset = moment.momentOffset {
+                                        Text(Duration.seconds(offset), format: .time(pattern: offset >= 3600 ? .hourMinuteSecond : .minuteSecond))
+                                            .monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                }
+                                .font(.caption)
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(Color.teal.opacity(0.13), in: Capsule())
+                            }
+                            .buttonStyle(.borderless)
+                            .tint(.primary)
+                            .accessibilityIdentifier("history." + moment.id)
                         }
-                        .font(.caption)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless)
-                    .tint(.primary)
-                    .accessibilityIdentifier("history." + moment.id)
+                    .padding(.top, 5)
                 }
                 historyFooter(count: count, ranges: entry.ranges)
             }
@@ -256,6 +262,38 @@ struct Browse: View {
         switch entry.destination {
         case .group(let id): return .group(id: id, focus: entry.focus, momentIndex: entry.momentIndex)
         case .recording(let recording): return .recording(id: recording.id, focus: entry.focus)
+        }
+    }
+}
+
+private struct MomentPills: Layout {
+    private func positions(_ subviews: Subviews, width: CGFloat) -> ([CGRect], CGFloat) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, height: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += height + 6
+                height = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + 6
+            height = max(height, size.height)
+        }
+        return (frames, y + height)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width + 6 }
+        return CGSize(width: width, height: positions(subviews, width: width).1)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = positions(subviews, width: bounds.width).0
+        for (view, frame) in zip(subviews, frames) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(frame.size))
         }
     }
 }

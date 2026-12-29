@@ -84,6 +84,7 @@ struct BrowseIndex {
         var messages: [MessageThread.Message]
         let messageTimes: [SourceRange: Timestamp]
         var momentIndex: Int?
+        var momentOffset: TimeInterval?
         var historyCount: Int?
 
         func preview(includeMoments: Bool) -> Preview {
@@ -237,6 +238,7 @@ struct BrowseIndex {
             var moment = entry("\(id).moment.\(index)", .group(group.id), title: event.title,
                                subtitle: "\(kind) · Moment", ranges: draft.playback(for: event), focused: true)
             moment.momentIndex = index
+            moment.momentOffset = event.start
             return moment
         }
         // Comments affect recency but have independent speakers and playback.
@@ -264,8 +266,10 @@ struct BrowseIndex {
         let moments = (item.insights?.events ?? []).enumerated().map { index, event in
             let range = SourceRange(recordingID: item.id, runID: source.runID,
                                     start: event.start, end: event.end)
-            return entry("\(id).moment.\(index)", .recording(item.clip), title: event.title,
-                         subtitle: "\(label) · Moment", ranges: [range], focused: true)
+            var moment = entry("\(id).moment.\(index)", .recording(item.clip), title: event.title,
+                               subtitle: "\(label) · Moment", ranges: [range], focused: true)
+            moment.momentOffset = event.start
+            return moment
         }
         return entry(id, .recording(item.clip), title: item.insights?.summary, fallbackTitle: item.preview,
                      subtitle: label, ranges: [source],
