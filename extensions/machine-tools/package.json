@@ -1,0 +1,51 @@
+{
+  "name": "machine-tools",
+  "displayName": "Machine Tools",
+  "publisher": "machine-local",
+  "version": "0.3.9",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "enabledApiProposals": ["textEditorDiffInformation"],
+  "contributes": {
+    "commands": [
+      {
+        "command": "machineTools.nextWorkingChange",
+        "title": "Machine Tools: Go to Next Change Without Wrapping"
+      },
+      {
+        "command": "machineTools.previousWorkingChange",
+        "title": "Machine Tools: Go to Previous Change Without Wrapping"
+      },
+      {
+        "command": "machineTools.stageWorkingHunk",
+        "title": "Machine Tools: Stage Unstaged Hunk at Cursor"
+      },
+      {
+        "command": "machineTools.openWorkingTreeDiff",
+        "title": "Machine Tools: Open Editable Working Tree Diff"
+      },
+      {
+        "command": "machineTools.splitLineAtCaret",
+        "title": "Machine Tools: Split Line at Cursor Without Moving"
+      },
+      {
+        "command": "machineTools.lineEdgeForward",
+        "title": "Machine Tools: Move to Line End or Next Line Start"
+      },
+      {
+        "command": "machineTools.lineEdgeBackward",
+        "title": "Machine Tools: Move to Line Start or Previous Line End"
+      },
+      {
+        "command": "machineTools.inspectGitHunk",
+        "title": "Machine Tools: Inspect Git Hunk"
+      },
+      {
+        "command": "machineTools.revertGitHunk",
+        "title": "Machine Tools: Revert Git Hunk"
+      }
+    ]
+  }
+}

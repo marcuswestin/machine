@@ -111,6 +111,7 @@ run_for_editors() {
 
 case "$mode" in
   install)
+    bash "$repo_dir/extensions/machine-tools/install.sh"
     install_extensions "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$code_file" &
     code_pid="$!"
     install_extensions "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" "$cursor_file" &
