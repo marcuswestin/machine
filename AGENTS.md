@@ -243,8 +243,10 @@ nix eval --extra-experimental-features 'nix-command flakes' \
   install editor extensions.
 - `just prune plan` should show removals before `just prune apply` executes
   them.
-- Prune commands should stay conservative: only remove undeclared Homebrew
-  leaves/casks and undeclared editor extensions.
+- Prune undeclared Homebrew leaves/casks and undeclared editor extensions.
+  For standalone apps and Safari web apps, require an explicit retirement in
+  `config/desktop-apps.json` and verify the installed identity before moving
+  the app to Trash. Keep discovery-only candidates out of the prune plan.
 - Keep sudo usage explicit. The sudo keepalive wrapper should prompt up front
   and only preserve the timestamp for commands that still invoke `sudo`
   themselves.

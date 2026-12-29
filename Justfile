@@ -44,6 +44,12 @@ setup-web-apps:
 edit-menu-bar *args:
     @bash "{{ REPO }}/scripts/menu-bar/run.sh" "$@"
 
+# Record a standalone app for manual setup or removal on all Macs.
+[group('Configure')]
+app action name:
+    @case {{ quote(action) }} in track|retire) ;; *) echo "usage: just app track|retire NAME" >&2; exit 64 ;; esac
+    @bun "{{ REPO }}/scripts/desktop-apps.ts" {{ quote(action) }} {{ quote(name) }}
+
 # Compare declared state with this Mac; snapshot compares an earlier local capture.
 [group('Inspect')]
 diff scope="all" inventory="tracked":
@@ -52,9 +58,10 @@ diff scope="all" inventory="tracked":
     case {{ quote(scope) }} in
       all) "{{ REPO }}/scripts/diff-tracked.sh" ;;
       settings) just _settings-check ;;
+      apps) bun "{{ REPO }}/scripts/desktop-apps.ts" diff; just _prune-editor-extensions-diff ;;
       prune) just _prune-removals-diff ;;
       snapshot) just _snapshot-diff {{ quote(inventory) }} ;;
-      *) printf 'usage: just diff [all|settings|prune|snapshot [tracked|global]]\n' >&2; exit 64 ;;
+      *) printf 'usage: just diff [all|settings|apps|prune|snapshot [tracked|global]]\n' >&2; exit 64 ;;
     esac
 
 # Validate repo source, current machine health, or both (read-only).
@@ -127,7 +134,7 @@ update scope="all" *casks:
       *) printf 'usage: just update [all|casks [cask...]]\n' >&2; exit 64 ;;
     esac
 
-# Review undeclared package/extension removals and confirm before pruning.
+# Review undeclared packages, extensions and explicitly retired apps before pruning.
 [group('Maintain')]
 prune mode="prompt":
     #!/usr/bin/env bash
@@ -144,7 +151,7 @@ prune mode="prompt":
           printf 'No interactive terminal; nothing was removed. Run just prune in a terminal to confirm.\n'
           exit 0
         fi
-        printf 'Remove these packages and extensions? Homebrew may quit affected apps. [y/N] '
+        printf 'Remove these packages, extensions and retired apps? Homebrew may quit affected apps. [y/N] '
         IFS= read -r answer || answer=""
         case "$answer" in
           y|Y|yes|YES|Yes) ;;
@@ -158,7 +165,8 @@ prune mode="prompt":
       apply) ;;
       *) printf 'usage: just prune [prompt|plan|apply]\n' >&2; exit 64 ;;
     esac
-    printf 'Removing the listed undeclared packages and editor extensions...\n'
+    printf 'Removing the listed packages, extensions and retired apps...\n'
+    bun "{{ REPO }}/scripts/desktop-apps.ts" apply
     just _prune-homebrew-apply
     just _prune-editor-extensions-apply
 
@@ -241,6 +249,7 @@ _settings-check:
 _prune-removals-diff:
     @just _prune-homebrew-diff
     @just _prune-editor-extensions-diff
+    @bun "{{ REPO }}/scripts/desktop-apps.ts" plan
 
 _doctor *args:
     @bun "{{ REPO }}/scripts/doctor.ts" {{ args }}

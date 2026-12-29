@@ -9,11 +9,11 @@ reports; it never promotes a candidate into active configuration.
   limits the scope to chezmoi, Handy's pinned model, and AeroSpace reload.
 - `just partial-apply-to-machine`: repo → Mac without quitting or restarting apps.
   It installs missing packages and writes all settings files it safely can.
-- `just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps]`: Mac → repo.
+- `just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps|removals]`: Mac → repo.
   Interactively reviews portable values and writes only selected declarations.
   It never applies, stages, commits, or pushes.
 - `just setup-web-apps`: create missing Safari web apps.
-- `just diff [all|settings|prune|snapshot [tracked|global]]`: read-only
+- `just diff [all|settings|apps|prune|snapshot [tracked|global]]`: read-only
   comparison. Snapshot compares an earlier ignored capture with this Mac.
 - `just check [all|repo|machine]`: validate repo source and machine health.
   `just check machine --json` emits structured health results.
@@ -21,10 +21,27 @@ reports; it never promotes a candidate into active configuration.
   candidates or capture ignored local inventory for later review.
 - `just update [all|casks [cask…]]`: update Homebrew pins and packages, or
   upgrade managed casks only.
-- `just prune`: list undeclared Homebrew packages and editor extensions, then
+- `just prune`: list undeclared Homebrew packages, editor extensions and retired apps, then
   ask whether to remove them (default: no). `just prune plan` only previews;
   `just prune apply` removes them explicitly without a prompt. Changed
   dotfiles are not prune candidates.
+
+## App inventory and removals
+
+Use `just diff apps` to see standalone apps to review, missing declared apps
+and current removal candidates. Use `just app track NAME` for an app installed
+manually. This records its name and bundle ID in `config/desktop-apps.json`
+for future comparisons. For automatic installation, declare the matching
+Homebrew cask in `modules/apps.nix` or import the Safari web app recipe.
+
+Use `just app retire NAME` to mark a standalone app for removal. If you already
+uninstalled an app on the reference Mac, run `just import-from-machine removals`
+there. Confirm each missing declaration you want to retire. Review and commit
+the changes, then pull them on the other Mac and run `just prune plan`. Only
+`just prune` with confirmation or explicit `just prune apply` performs removals.
+Finder moves retired standalone apps and Safari web apps to Trash. Homebrew and
+the editors handle their own removals. Standalone app candidates require an
+explicit retirement record, and Safari web apps must match the recorded URL.
 
 ## Apply and conflicts
 

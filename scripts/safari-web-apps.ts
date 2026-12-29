@@ -3,8 +3,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-type WebApp = { name: string; url: string };
-const manifest = join(import.meta.dir, "../config/safari-web-apps.json");
+export type WebApp = { name: string; url: string };
+export const manifest = join(import.meta.dir, "../config/safari-web-apps.json");
 const applications = join(homedir(), "Applications");
 
 function startURL(raw: string): string {
@@ -16,7 +16,7 @@ function startURL(raw: string): string {
   return url.origin + url.pathname;
 }
 
-function installed(): WebApp[] {
+export function installed(): WebApp[] {
   const apps: WebApp[] = [];
   if (!existsSync(applications)) return apps;
   for (const app of readdirSync(applications).sort()) {
@@ -71,15 +71,17 @@ function setup(app: WebApp) {
   );
 }
 
-const mode = process.argv[2];
-if (mode === "capture") {
-  capture();
-} else if (mode === "check" || mode === "apply") {
-  const apps: WebApp[] = JSON.parse(readFileSync(manifest, "utf8"));
-  for (const app of missing(apps)) {
-    console.log(`[DIFF] safari.web-app.${app.name}: missing`);
-    if (mode === "apply") setup(app);
+if (import.meta.main) {
+  const mode = process.argv[2];
+  if (mode === "capture") {
+    capture();
+  } else if (mode === "check" || mode === "apply") {
+    const apps: WebApp[] = JSON.parse(readFileSync(manifest, "utf8"));
+    for (const app of missing(apps)) {
+      console.log(`[DIFF] safari.web-app.${app.name}: missing`);
+      if (mode === "apply") setup(app);
+    }
+  } else {
+    throw new Error("Usage: bun scripts/safari-web-apps.ts capture|check|apply");
   }
-} else {
-  throw new Error("Usage: bun scripts/safari-web-apps.ts capture|check|apply");
 }

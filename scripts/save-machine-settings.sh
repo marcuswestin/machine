@@ -5,8 +5,8 @@ repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
 scope="${1:-all}"
 case "$scope" in
-  all|browser|codex|claude|thaw|raycast|files|web-apps) ;;
-  *) printf 'usage: just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps]\n' >&2; exit 64 ;;
+  all|browser|codex|claude|thaw|raycast|files|web-apps|removals) ;;
+  *) printf 'usage: just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps|removals]\n' >&2; exit 64 ;;
 esac
 if [[ ! -t 0 ]]; then
   printf 'Run just import-from-machine in an interactive terminal.\n' >&2
@@ -15,6 +15,9 @@ fi
 
 printf 'Existing repo changes (left in place):\n'
 git status --short
+if [[ "$scope" == removals ]]; then
+  bun scripts/desktop-apps.ts review
+fi
 if [[ "$scope" == all || "$scope" == codex ]]; then
   printf '\nReview Codex settings that changed in the app (config/codex/config.toml):\n'
   bun scripts/codex-config-sync.ts save
