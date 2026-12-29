@@ -14,7 +14,7 @@
     "settings": {
       "preferences": {
         "quickEntryShortcut": {
-          "accelerator": "Ctrl+Cmd+Space"
+          "accelerator": "Alt+Cmd+Space"
         },
         "ccBranchPrefix": "feat",
         "dockBounceEnabled": true,

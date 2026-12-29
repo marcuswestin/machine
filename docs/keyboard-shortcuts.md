@@ -18,6 +18,15 @@ when I’m ready.
 - [Machine Tools extension](../extensions/machine-tools/README.md) for inserting a newline
 - [Karabiner](../home/.dotfiles/karabiner/karabiner.json) for the shared terminal shortcut
 - [Omi Bench](../omi-bench/Mac/MacWorkspace.swift) for library search
+- [Claude Desktop preferences](../config/app-preferences.json) for Quick Entry
+- [macOS shortcuts](../modules/defaults/activation.nix) for the disabled Finder search shortcut
+
+#### Claude Desktop
+
+```text
+⌘ ⌥ Space
+   Open Claude Quick Entry. The macOS Finder search shortcut is disabled.
+```
 
 #### Omi Bench
 
