@@ -36,13 +36,6 @@ let
       args = [ ];
     }
     {
-      name = "Karabiner-Elements";
-      bundleIdentifier = "org.pqrs.Karabiner-Elements";
-      appPath = "/Applications/Karabiner-Elements.app";
-      executable = "/Applications/Karabiner-Elements.app/Contents/MacOS/Karabiner-Elements";
-      args = [ ];
-    }
-    {
       name = "CodexBar";
       timingOptional = true;
       bundleIdentifier = "com.steipete.codexbar";
@@ -125,6 +118,8 @@ let
   };
 
   legacyAgentFiles = (map (app: "org.nixos.open-${agentKeyFragment app}.plist") startupApps) ++ [
+    # Karabiner-Elements left startupApps; its retired per-app agent still needs cleanup.
+    "org.nixos.open-karabiner-elements.plist"
     "org.nixos.display-layout.plist"
   ];
 in
