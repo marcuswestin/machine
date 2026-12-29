@@ -858,29 +858,7 @@ final class Processing: ObservableObject {
         let resume = reviewFirst && item != nil && (needsSpeakers || group != nil)
         reviewFirst = false
         if let item, !resume {
-            if let code = macCode, Date() >= nextMacAttempt, let client = try? MacLinkClient(secret: code) {
-                macStatus = "Contacting Mac"
-                bench.sendToMac(item.clip, store: store, client: client) { [weak self] success in
-                    guard let self, self.macCode == code else { return }
-                    self.macStatus = success ? "Last job completed" : "Unavailable · using iPhone"
-                    self.macReachable = success
-                    if success {
-                        self.attempted.insert(item.id)
-                        self.macJobsCompleted += 1
-                        self.lastMacJob = Date()
-                        UserDefaults.standard.set(self.macJobsCompleted, forKey: "MacLink.directRuns")
-                        UserDefaults.standard.set(self.lastMacJob, forKey: "MacLink.lastJob")
-                    }
-                    if !success { self.nextMacAttempt = Date().addingTimeInterval(30) }
-                }
-                let cancelled = await waitForJob("Mac transcription")
-                if !cancelled && nextMacAttempt <= Date() {
-                    pendingIDs.insert(item.id)
-                    retries.remove(item.id)
-                    reviewFirst = true
-                }
-                return true
-            }
+            if Date() >= nextMacAttempt, await handOff(item.clip) { return true }
             let engine = ParakeetEngine()
             let generation = snapshot
             let status = await engine.status()
@@ -951,6 +929,44 @@ final class Processing: ObservableObject {
                       "analysisIssue": bench.issue == nil ? 0 : 1]
         try? JSONEncoder().encode(report).write(to: URL.documentsDirectory.appendingPathComponent("analysis-check.txt"), options: .atomic)
         #endif
+        return false
+    }
+
+    private func handOff(_ clip: Recording) async -> Bool {
+        let nearby = nearbyMac
+        let home = actions.homeMac
+        guard nearby != nil || home != nil else { return false }
+        let status = pendant.bridge.macPendantStatus
+        let homeCheck = Task { try? await home?.workerStatus(pendant: status, quick: true) }
+        let near = try? await nearby?.workerStatus(pendant: status, quick: true)
+        let useNearby = near != nil && (near?.ready != false || home == nil)
+        if useNearby { homeCheck.cancel() }
+        let remote = useNearby ? nil : await homeCheck.value
+        guard allowed, !actions.busy, !Task.isCancelled else { return true }
+        var routes = [(MacLinkClient, ActionTarget)]()
+        if let nearby, useNearby { routes.append((nearby, .nearby)) }
+        if let home, useNearby || remote != nil { routes.append((home, .home)) }
+        for (client, target) in routes {
+            guard allowed, !actions.busy, !Task.isCancelled else { return true }
+            macStatus = "Sending to " + target.rawValue
+            var success = false
+            bench.sendToMac(clip, store: store, client: client) { success = $0 }
+            if await waitForJob("Mac transcription") { return true }
+            guard success else { continue }
+            macStatus = "Completed on " + target.rawValue
+            macReachable = true
+            attempted.insert(clip.id)
+            macJobsCompleted += 1
+            lastMacJob = Date()
+            UserDefaults.standard.set(macJobsCompleted, forKey: "MacLink.directRuns")
+            UserDefaults.standard.set(lastMacJob, forKey: "MacLink.lastJob")
+            pendingIDs.insert(clip.id)
+            retries.remove(clip.id)
+            reviewFirst = true
+            return true
+        }
+        macStatus = "Unavailable · using iPhone"
+        macReachable = false
         return false
     }
 

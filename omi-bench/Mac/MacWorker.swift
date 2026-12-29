@@ -34,6 +34,9 @@ final class MacWorker: ObservableObject {
     private static let activityKey = "MacWorker.activities"
     private static let activityLimit = 200
     @Published private(set) var state = "Starting"
+    @Published var processesBacklog = UserDefaults.standard.object(forKey: "MacWorker.backlog") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(processesBacklog, forKey: "MacWorker.backlog") }
+    }
     @Published private(set) var detail = ""
     @Published private(set) var processed = 0
     @Published private(set) var totalProcessed = UserDefaults.standard.integer(forKey: "MacWorker.totalProcessed")
@@ -117,7 +120,7 @@ final class MacWorker: ObservableObject {
                 if link == nil { startLink() }
                 await refresh()
                 if modelStatus == "Installed" {
-                    if !busy && waitingForPhone == 0 && !driveJobs.isEmpty {
+                    if processesBacklog && !busy && waitingForPhone == 0 && !driveJobs.isEmpty {
                         await processNext()
                         continue
                     }
@@ -205,7 +208,8 @@ final class MacWorker: ObservableObject {
     private func workerStatus(_ challenge: UUID) -> MacWorkerStatus? {
         guard paired else { return nil }
         phoneContact = Date()
-        return MacWorkerStatus(activity: state, pending: pending, processed: totalProcessed, challenge: challenge)
+        return MacWorkerStatus(activity: state, pending: pending, processed: totalProcessed,
+                               challenge: challenge, ready: !busy && modelStatus == "Installed")
     }
 
     private func completedJob(source: String) {

@@ -14,6 +14,7 @@ public struct MacWorkerStatus: Codable, Sendable {
     let pending: Int
     let processed: Int
     let challenge: UUID
+    var ready: Bool? = nil
 }
 
 /// The latest pendant state known by the paired iPhone.
@@ -447,10 +448,10 @@ public final class MacLinkClient: @unchecked Sendable {
         return result.secret
     }
 
-    func workerStatus(pendant: MacPendantStatus? = nil) async throws -> MacWorkerStatus {
+    func workerStatus(pendant: MacPendantStatus? = nil, quick: Bool = false) async throws -> MacWorkerStatus {
         let challenge = UUID()
         let request = MacLinkWire.Request(recording: nil, audio: Data(), challenge: challenge, status: true, pendant: pendant)
-        let reply = try await send(request, timeout: .seconds(3))
+        let reply = try await send(request, timeout: quick ? .seconds(1) : .seconds(3), attempts: quick ? 1 : 3)
         let status = try MacLinkWire.open(reply, as: MacWorkerStatus.self, key: key)
         guard status.challenge == challenge else { throw MacLinkError.invalidMessage }
         return status
@@ -499,7 +500,7 @@ public final class MacLinkClient: @unchecked Sendable {
                 if let host {
                     endpoint = .hostPort(host: NWEndpoint.Host(host), port: MacLinkWire.tunnelPort)
                 } else {
-                    endpoint = try await Self.withTimeout(MacLinkWire.discoveryTimeout) { [self] in
+                    endpoint = try await Self.withTimeout(min(timeout, MacLinkWire.discoveryTimeout)) { [self] in
                         try await Self.discover(serviceName: serviceName, onDiscoveryStatus: onDiscoveryStatus)
                     }
                 }

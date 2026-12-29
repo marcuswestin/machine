@@ -36,6 +36,9 @@ struct MacMenuView: View {
             if !worker.detail.isEmpty { Text(worker.detail).foregroundStyle(.secondary) }
             Divider()
             statusRow("Transcription model", worker.modelStatus)
+            if !inMenu {
+                Toggle("Process the iCloud backlog", isOn: $worker.processesBacklog)
+            }
             statusRow("Waiting in iCloud", worker.pending.formatted())
             if let last = worker.lastChecked {
                 statusRow("Last iCloud check", last.formatted(date: .omitted, time: .standard))

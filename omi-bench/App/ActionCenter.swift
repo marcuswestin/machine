@@ -123,22 +123,23 @@ final class ActionCenter: ObservableObject {
     }
 
     private func recognize(_ recording: Recording, audio: URL) async throws -> [Segment] {
-        let local = Task.detached(priority: .userInitiated) { try await ParakeetEngine().commandWords(audio) }
         let nearby = processing?.nearbyMac
         let home = homeMac
-        let remote = Task {
-            if let nearby, let result = try? await nearby.transcribe(recording, audio: audio, urgent: true) {
-                return result.segments
-            }
-            guard let home else { throw MacLinkError.unavailable }
-            return try await home.transcribe(recording, audio: audio, urgent: true).segments
-        }
-        defer { local.cancel(); remote.cancel() }
         return try await withThrowingTaskGroup(of: [Segment].self) { group in
-            group.addTask { try await local.value }
-            group.addTask { try await remote.value }
-            do { return try await group.next() ?? [] }
-            catch { return try await group.next() ?? [] }
+            group.addTask { try await ParakeetEngine().commandWords(audio) }
+            for client in [nearby, home].compactMap({ $0 }) {
+                group.addTask { try await client.transcribe(recording, audio: audio, urgent: true).segments }
+            }
+            var lastError: Error = ModelError.noSpeech
+            while !group.isEmpty {
+                do {
+                    if let words = try await group.next(), !words.isEmpty {
+                        group.cancelAll()
+                        return words
+                    }
+                } catch { lastError = error }
+            }
+            throw lastError
         }
     }
 

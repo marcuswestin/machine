@@ -49,7 +49,10 @@ final class SpotifySearch: NSObject, ObservableObject, ASWebAuthenticationPresen
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? UIWindow()
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+            return ASPresentationAnchor(frame: .zero)
+        }
+        return scene.keyWindow ?? UIWindow(windowScene: scene)
     }
 
     func authorize() {

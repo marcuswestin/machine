@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 
 @MainActor
-final class HomeLocation: NSObject, ObservableObject, CLLocationManagerDelegate {
+final class HomeLocation: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private let key = "actions.home"
     @Published private(set) var configured = false
@@ -68,7 +68,7 @@ final class HomeLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     func atHome() async -> Bool {
         guard let home, manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways else { return false }
-        if location == nil || abs(location!.timestamp.timeIntervalSinceNow) > 30 {
+        if location.map({ abs($0.timestamp.timeIntervalSinceNow) > 30 }) ?? true {
             manager.requestLocation()
             for _ in 0..<10 {
                 if let location, abs(location.timestamp.timeIntervalSinceNow) < 30 { break }
