@@ -19,6 +19,7 @@ Rerun the same command after an interrupted install, or run
 ```sh
 just help                      # Core commands (also shown by just alone)
 just help all                  # All public workflows
+just prepare                   # Format changed files and validate the repo
 just diff                      # Compare declared state with this Mac (read-only)
 just apply-to-machine          # Apply the repo to this Mac; asks before restarting apps
 just partial-apply-to-machine  # Apply without quitting or restarting apps

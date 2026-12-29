@@ -1,6 +1,8 @@
 # Configuration workflow
 
-Run `just` or `just help` for core commands and `just help all` for the full list. Commands that compare or
+Run `just` or `just help` for core commands and `just help all` for the full list.
+Use `just one` through `just six` as shortcuts for the numbered steps. Run only
+the steps you need. Commands that compare or
 validate state do not apply settings. `just discover` writes only ignored local
 reports; it never promotes a candidate into active configuration.
 
@@ -17,6 +19,7 @@ reports; it never promotes a candidate into active configuration.
   comparison. Snapshot compares an earlier ignored capture with this Mac.
 - `just check [all|repo|machine]`: validate repo source and machine health.
   `just check machine --json` emits structured health results.
+- `just prepare`: format changed tracked files and validate the repo before committing.
 - `just discover [global|apps|snapshot [tracked|global]]`: find unmanaged
   candidates or capture ignored local inventory for later review.
 - `just update [all|casks [cask…]]`: update Homebrew pins and packages, or

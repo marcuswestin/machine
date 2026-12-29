@@ -10,13 +10,39 @@ NIX_CMD := "nix --extra-experimental-features 'nix-command flakes'"
 help scope="core":
     #!/usr/bin/env bash
     case {{ quote(scope) }} in
-      core) just --list --unsorted --group Core ;;
+      core)
+        cat <<'CORE'
+    Core
+    1. just one    → diff                 Compare this Mac with the repo.
+    2. just two    → import-from-machine  Keep selected local changes in the repo.
+    3. just three  → prune                Preview removals and confirm if desired.
+    4. just four   → update               Update packages and refresh pins.
+    5. just five   → prepare              Format changed files and check the repo.
+    6. just six    → apply-to-machine     Apply settings and confirm app restarts.
+
+    just check machine    Check this Mac's health.
+    just help all         Show every command.
+    CORE
+        ;;
       all) just --list --unsorted ;;
       *) printf 'usage: just help [core|all]\n' >&2; exit 64 ;;
     esac
 
 [private]
 core: help
+
+[private]
+alias one := diff
+[private]
+alias two := import-from-machine
+[private]
+alias three := prune
+[private]
+alias four := update
+[private]
+alias five := prepare
+[private]
+alias six := apply-to-machine
 
 # Apply repo settings to this Mac. Confirm app restarts first.
 [group('Core')]
@@ -73,7 +99,7 @@ diff scope="all" inventory="tracked":
     esac
 
 # Check the repo and machine. Use `just check machine` for health only.
-[group('Core')]
+[group('Inspect')]
 [positional-arguments]
 check scope="all" *args:
     #!/usr/bin/env bash
@@ -177,6 +203,21 @@ prune mode="prompt":
     bun "{{ REPO }}/scripts/desktop-apps.ts" apply
     just _prune-homebrew-apply
     just _prune-editor-extensions-apply
+
+# Format changed files and check the repo before committing.
+[group('Core')]
+prepare:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    files=()
+    while IFS= read -r -d '' path; do
+      if [[ -f "$path" && ! -L "$path" ]]; then files+=("./$path"); fi
+    done < <(git diff --name-only --diff-filter=ACMR -z HEAD)
+    if (( ${#files[@]} > 0 )); then
+      dprint fmt --allow-no-files -- "${files[@]}"
+    fi
+    git diff --check HEAD
+    just check repo
 
 # Format repo files with dprint.
 [group('Develop')]
