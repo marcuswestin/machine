@@ -34,6 +34,27 @@ final class BLETests: XCTestCase {
         return try Spool(root)
     }
 
+    func testActionReadsBothSidesWithoutMovingImportCursor() throws {
+        let before = try info(read: 4, write: 200, capacity: 400)
+        let after = try info(read: 4, write: 220, capacity: 400)
+        let marker = PendantBookmark(device: device, ring: before.ring, date: Date())
+        var capture = ActionCapture(marker: marker)
+        let first = try XCTUnwrap(capture.read(before, at: marker.date))
+        XCTAssertEqual(first.start, 56)
+        XCTAssertEqual(first.end, 200)
+        let pre = (0..<144).reduce(into: Data()) { raw, _ in raw.append(record()) }
+        try capture.append(pre, range: first, info: before)
+        let next = try XCTUnwrap(capture.read(after, at: marker.date.addingTimeInterval(1)))
+        XCTAssertEqual(next.start, 200)
+        XCTAssertEqual(next.end, 220)
+        let post = (0..<20).reduce(into: Data()) { raw, _ in raw.append(record()) }
+        try capture.append(post, range: next, info: after)
+        XCTAssertEqual(capture.anchor, 2.88, accuracy: 0.001)
+        XCTAssertEqual(capture.duration, 3.28, accuracy: 0.001)
+        XCTAssertThrowsError(try capture.append(post, range: next, info: after))
+        XCTAssertThrowsError(try capture.read(info(read: 4, write: 220, ring: 99, capacity: 400), at: Date()))
+    }
+
     func testSingleTapRequiresExactlyTwoLittleEndianWords() {
         let tap = Data([1, 0, 0, 0, 0, 0, 0, 0])
         XCTAssertTrue(PendantButtonEvent.isSingleTap(tap))

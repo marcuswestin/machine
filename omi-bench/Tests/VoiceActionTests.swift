@@ -2,6 +2,21 @@ import XCTest
 @testable import BenchCore
 
 final class VoiceActionTests: XCTestCase {
+    func testCommandBeforeDuringAndAfterTap() {
+        let words = [
+            Segment(start: 0, end: 0.4, speaker: nil, text: "Yesterday"),
+            Segment(start: 3, end: 3.4, speaker: nil, text: "Open"),
+            Segment(start: 3.5, end: 3.8, speaker: nil, text: "Calendar"),
+            Segment(start: 6, end: 6.3, speaker: nil, text: "Thanks")
+        ]
+        for tap in [2.8, 3.3, 4.0] {
+            XCTAssertEqual(VoiceAction.request(in: words, at: tap), "Open Calendar")
+        }
+        XCTAssertNil(VoiceAction.request(in: words, at: 10))
+        let other = Segment(start: 4.8, end: 5.3, speaker: nil, text: "Open Mail")
+        XCTAssertNil(VoiceAction.request(in: Array(words.prefix(3)) + [other], at: 4.3))
+    }
+
     func testDefinedCommandsAndExplicitDestinations() {
         XCTAssertEqual(VoiceCommand.interpret("Play Dreams by Fleetwood Mac on Spotify on the home Mac."),
                        .spotify(title: "Dreams", artist: "Fleetwood Mac", target: .home))
