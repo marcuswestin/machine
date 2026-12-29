@@ -12,4 +12,4 @@ else
 fi
 
 just discover global > /dev/null
-printf 'Local reports are in inventory-global/discovery/. Run just two or use the machine-sync skill in Codex.\n'
+printf 'Local reports are in inventory-global/discovery/. Run just b-review or use the machine-sync skill in Codex.\n'

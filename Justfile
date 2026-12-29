@@ -6,66 +6,26 @@ REPO := justfile_directory()
 HOST := env_var_or_default("MACHINE_HOST", "machine")
 NIX_CMD := "nix --extra-experimental-features 'nix-command flakes'"
 
-# Show the core workflow, or use `just help all` for every public recipe.
-help scope="core":
-    #!/usr/bin/env bash
-    case {{ quote(scope) }} in
-      core)
-        cat <<'CORE'
-    Core
-    1. just one    → prep-review  Collect local inventory and app activity.
-    2. just two    → review       Review decisions with Codex, fix and validate.
-    3. just three  → sync         Apply the reviewed repo and selected removals.
-
-    just update           Update packages and pins separately.
-    just diff             Compare without editing.
-    just check machine    Check this Mac's health.
-    just help all         Show every command.
-    CORE
-        ;;
-      all) just --list --unsorted ;;
-      *) printf 'usage: just help [core|all]\n' >&2; exit 64 ;;
-    esac
+# List all public workflows in order.
+help:
+    @just --list --unsorted
 
 [private]
-core: help
-
-# Prepare the ignored local evidence for the CLI or desktop review.
-[group('Core')]
-prep-review:
-    @bash "{{ REPO }}/scripts/prepare-review.sh"
-
-# Start the interactive local review with Codex.
-[group('Core')]
-review:
-    @exec codex --cd "{{ REPO }}" --sandbox workspace-write --ask-for-approval on-request "Read AGENTS.md and agents/skills/machine-sync/SKILL.md. Use the machine-sync skill to guide this review. Start with the read-only inventory and wait for my decisions."
+core:
+    @just --list --unsorted --group Core
 
 # Collect a local app-activity summary without starting Codex or requesting sudo.
 [group('Inspect')]
 activity:
     @bun "{{ REPO }}/scripts/app-activity.ts"
 
-[private]
-alias one := prep-review
-[private]
-alias two := review
-[private]
-alias three := sync
-[private]
-alias agent := review
-
 # Review the settings to apply and record selected removals without uninstalling.
-[group('Core')]
+[group('Configure')]
 review-out:
     @bun "{{ REPO }}/scripts/sync-review.ts" choose
 
-# Apply the repo, then remove only reviewed items after a successful apply.
-[group('Core')]
-sync:
-    @MACHINE_SYNC=1 bash "{{ REPO }}/scripts/settings-apply.sh"
-
 # Apply repo settings to this Mac. Confirm app restarts first.
-[group('Core')]
+[group('Configure')]
 apply-to-machine mode="full":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -83,7 +43,7 @@ partial-apply-to-machine:
     @MACHINE_APPLY_MODE=partial just _apply-to-machine
 
 # Import reviewed settings from this Mac. Scopes include thaw, web-apps and removals.
-[group('Core')]
+[group('Configure')]
 import-from-machine scope="all":
     @bash "{{ REPO }}/scripts/save-machine-settings.sh" {{ quote(scope) }}
 
@@ -105,7 +65,7 @@ app action name:
     @bun "{{ REPO }}/scripts/desktop-apps.ts" {{ quote(action) }} {{ quote(name) }}
 
 # Compare this Mac with the repo. Use `just diff apps` or `just diff settings` to narrow it.
-[group('Core')]
+[group('Inspect')]
 diff scope="all" inventory="tracked":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -169,7 +129,7 @@ discover scope="global" inventory="tracked":
     esac
 
 # Refresh package pins, apply settings without restarts and update managed packages.
-[group('Core')]
+[group('Maintain')]
 [positional-arguments]
 update scope="all" *casks:
     #!/usr/bin/env bash
@@ -189,7 +149,7 @@ update scope="all" *casks:
     esac
 
 # Preview with `just prune plan`. Run `just prune` to review and confirm removals.
-[group('Core')]
+[group('Maintain')]
 prune mode="prompt":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -225,7 +185,7 @@ prune mode="prompt":
     just _prune-editor-extensions-apply
 
 # Format changed files and check the repo before committing.
-[group('Core')]
+[group('Develop')]
 prepare:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -252,7 +212,30 @@ prepare:
 fmt:
     dprint fmt .
 
+# Collect local inventory and app activity for the review.
+[group('Core')]
+a-prep-review:
+    @bash "{{ REPO }}/scripts/prepare-review.sh"
+
+# Review decisions with Codex, format changes and validate the repo.
+[group('Core')]
+b-review:
+    @exec codex --cd "{{ REPO }}" --sandbox workspace-write --ask-for-approval on-request "Read AGENTS.md and agents/skills/machine-sync/SKILL.md. Use the machine-sync skill to guide this review. Start with the read-only inventory and wait for my decisions."
+
+# Apply the reviewed repo and remove only approved items.
+[group('Core')]
+c-sync:
+    @MACHINE_SYNC=1 bash "{{ REPO }}/scripts/settings-apply.sh"
+
 # Hidden compatibility names; new workflows use the grouped public recipes.
+[private]
+alias prep-review := a-prep-review
+[private]
+alias review := b-review
+[private]
+alias agent := b-review
+[private]
+alias sync := c-sync
 [private]
 apply: apply-to-machine
 [private]

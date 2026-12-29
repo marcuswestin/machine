@@ -1,13 +1,13 @@
 # Configuration workflow
 
-Run `just` or `just help` for core commands and `just help all` for the full list.
+Run `just` or `just help` for all public commands. The Core group comes last.
 
-1. `just one` prepares ignored inventory and usage reports. It requests sudo
+1. `just a-prep-review` prepares ignored inventory and usage reports. It requests sudo
    for the system log query only. Use `just activity` for an unprivileged refresh.
-2. `just two` starts an interactive Codex review using the [machine sync skill](../agents/skills/machine-sync/SKILL.md).
+2. `just b-review` starts an interactive Codex review using the [machine sync skill](../agents/skills/machine-sync/SKILL.md).
    In the desktop app, invoke `$machine-sync` in this checkout. Record approved
    changes and validation results in [the journal](machine-journal.md).
-3. `just three` applies the checked-out settings and selected removals. It
+3. `just c-sync` applies the checked-out settings and selected removals. It
    requires an explicit Y before continuing with uncommitted changes.
 
 Run only the steps you need. Commands that compare or validate state do not

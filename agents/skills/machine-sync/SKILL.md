@@ -13,7 +13,7 @@ and commits. Check editor buffers before editing existing files.
 ## Inspect before asking
 
 Read the fresh local report in `inventory-global/discovery/app-activity.json`
-created by `just one`. If missing or stale, ask the user to run `just one`
+created by `just a-prep-review`. If missing or stale, ask the user to run `just a-prep-review`
 in Terminal. For an unprivileged refresh, use `just activity`.
 Use the last 30 days of Spotlight usage dates and the last 24 hours of launch
 mentions to prioritize unfamiliar apps. Mentions are not a launch count.
@@ -68,7 +68,7 @@ final plan and wait for approval before applying.
 
 ## Hand off the final apply
 
-The full apply requires sudo. Tell the user to run `just three` in Terminal
+The full apply requires sudo. Tell the user to run `just c-sync` in Terminal
 after reviewing the plan. If a different apply needs no privilege, offer to
 run it after approval. Never use a broad prune to implement a
 selected removal. Check `just check machine` and `just diff` after applying.

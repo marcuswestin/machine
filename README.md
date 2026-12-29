@@ -17,8 +17,10 @@ Rerun the same command after an interrupted install, or run
 ## Daily use
 
 ```sh
-just help                      # Core commands (also shown by just alone)
-just help all                  # All public workflows
+just help                      # All public workflows, with Core last
+just a-prep-review             # Collect the local inventory and app activity
+just b-review                  # Review decisions with Codex
+just c-sync                    # Apply the reviewed settings and approved removals
 just prepare                   # Format changed files and validate the repo
 just diff                      # Compare declared state with this Mac (read-only)
 just apply-to-machine          # Apply the repo to this Mac; asks before restarting apps
