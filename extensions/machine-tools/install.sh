@@ -44,4 +44,4 @@ install_for() {
   bun "$dir/runtime-args.js" "$argv"
 }
 install_for "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$HOME/.vscode/argv.json"
-install_for "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" "$HOME/.cursor/argv.json"
+install_for "/opt/homebrew/bin/cursor" "$HOME/.cursor/argv.json"

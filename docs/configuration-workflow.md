@@ -10,9 +10,9 @@ reports; it never promotes a candidate into active configuration.
 - `just partial-apply-to-machine`: repo → Mac without quitting or restarting apps.
   It installs missing packages and writes all settings files it safely can.
 - `just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps]`: Mac → repo.
-- `just setup-web-apps`: create missing Safari web apps.
   Interactively reviews portable values and writes only selected declarations.
   It never applies, stages, commits, or pushes.
+- `just setup-web-apps`: create missing Safari web apps.
 - `just diff [all|settings|prune|snapshot [tracked|global]]`: read-only
   comparison. Snapshot compares an earlier ignored capture with this Mac.
 - `just check [all|repo|machine]`: validate repo source and machine health.
@@ -27,6 +27,10 @@ reports; it never promotes a candidate into active configuration.
   dotfiles are not prune candidates.
 
 ## Apply and conflicts
+
+Grok Build is the desktop editor formerly packaged as Cursor. The
+`grok-build-app` cask provides the `cursor` launcher. Both versions use the
+same Cursor preferences, extensions and macOS bundle identifier.
 
 The Codex repo file `config/codex/config.toml` lists keys managed for the
 **current user**. Apply merges declared values into regular, writable

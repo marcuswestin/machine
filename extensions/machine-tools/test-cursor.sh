@@ -20,7 +20,7 @@ mv "$repo/temp" "$repo/sample.txt"
 printf 'Probe fixture: %s\n' "$repo"
 if [[ "${1:-}" == "--prepare-only" ]]; then exit 0; fi
 
-exec "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" \
+exec "/opt/homebrew/bin/cursor" \
   --new-window \
   --enable-proposed-api machine-local.machine-tools \
   --extensionDevelopmentPath "$extension_dir" "$repo"

@@ -42,7 +42,8 @@
       # Atlas was discontinued; the pinned cask is disabled as of 2026-08-26.
       "claude"
       "claude-code@latest"
-      "cursor"
+      # Grok Build still installs the cursor launcher and uses ~/.cursor.
+      "grok-build-app"
       "lm-studio"
       "visual-studio-code"
       "iterm2"

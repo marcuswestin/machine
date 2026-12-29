@@ -53,6 +53,14 @@ fi
 
 app_running() {
   local app="$1" state
+  if [[ "$app" == "Grok Build" ]]; then
+    state="$(osascript -e 'application id "com.todesktop.230313mzl4w4u92" is running')" || {
+      printf 'Could not check whether Grok Build is running.\n' >&2
+      exit 1
+    }
+    [[ "$state" == true ]]
+    return
+  fi
   # -a: macOS pgrep otherwise skips its ancestors, missing Claude when run from Claude Code.
   if [[ "$app" == Claude ]] && pgrep -a -f '^/Applications/Claude[.]app/Contents/MacOS/Claude( |$)' >/dev/null; then
     return 0
@@ -68,7 +76,11 @@ quit_app() {
   local app="$1" attempt limit=20
   [[ "$app" == Docker ]] && limit=60
   printf 'Quitting %s...\n' "$app"
-  osascript -e 'on run argv' -e 'set appName to item 1 of argv' -e 'tell application appName to quit' -e 'end run' "$app"
+  if [[ "$app" == "Grok Build" ]]; then
+    osascript -e 'tell application id "com.todesktop.230313mzl4w4u92" to quit'
+  else
+    osascript -e 'on run argv' -e 'set appName to item 1 of argv' -e 'tell application appName to quit' -e 'end run' "$app"
+  fi
   for (( attempt = 1; attempt <= limit; attempt++ )); do
     if ! app_running "$app"; then
       return 0
@@ -79,6 +91,14 @@ quit_app() {
     fi
     sleep 1
   done
+}
+
+restore_app() {
+  if [[ "$1" == "Grok Build" ]]; then
+    open -gj -b com.todesktop.230313mzl4w4u92
+  else
+    open -gj -a "$1"
+  fi
 }
 
 previously_running=()
@@ -96,7 +116,7 @@ if ! just _apply-to-machine; then
   printf '\nApply stopped. The failed step above remains incomplete.\n' >&2
   for app in "${previously_running[@]}"; do
     printf 'Restoring %s in the background...\n' "$app"
-    open -gj -a "$app"
+    restore_app "$app"
   done
   printf 'Resolve its reported issue, then rerun just apply-to-machine.\n' >&2
   printf 'Approve any native permission or import prompts through macOS; no consent is bypassed.\n' >&2
@@ -107,7 +127,7 @@ printf '\nStep 3 of 4 — Restart apps and run settings checks\n'
 for app in "${previously_running[@]}"; do
   if ! app_running "$app"; then
     printf 'Restoring %s in the background...\n' "$app"
-    open -gj -a "$app"
+    restore_app "$app"
   fi
 done
 just diff settings

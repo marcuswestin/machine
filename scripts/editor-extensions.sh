@@ -106,7 +106,7 @@ prune_apply_extensions() {
 
 run_for_editors() {
   "$@" "VS Code" "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$code_file"
-  "$@" "Cursor" "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" "$cursor_file"
+  "$@" "Grok Build" "/opt/homebrew/bin/cursor" "$cursor_file"
 }
 
 case "$mode" in
@@ -114,7 +114,7 @@ case "$mode" in
     bash "$repo_dir/extensions/machine-tools/install.sh"
     install_extensions "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$code_file" &
     code_pid="$!"
-    install_extensions "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" "$cursor_file" &
+    install_extensions "/opt/homebrew/bin/cursor" "$cursor_file" &
     cursor_pid="$!"
     status=0
     wait "$code_pid" || status="$?"
@@ -126,6 +126,6 @@ case "$mode" in
     ;;
   prune-apply)
     prune_apply_extensions "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$code_file"
-    prune_apply_extensions "/Applications/Cursor.app/Contents/Resources/app/bin/cursor" "$cursor_file"
+    prune_apply_extensions "/opt/homebrew/bin/cursor" "$cursor_file"
     ;;
 esac

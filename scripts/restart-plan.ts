@@ -31,7 +31,7 @@ export function appsForChanges(
     if (/codex|agents\//i.test(line)) apps.add("ChatGPT");
     if (/aerospace/i.test(line)) apps.add("AeroSpace");
     if (/vscode-family/i.test(line)) {
-      apps.add("Cursor");
+      apps.add("Grok Build");
       apps.add("Visual Studio Code");
     }
     if (/iterm/i.test(line)) apps.add("iTerm");
@@ -64,15 +64,15 @@ export function appsForChanges(
       || (row.status === "report" && ((row.only_repo_keys?.length ?? 0) + (row.diff_keys?.length ?? 0) > 0));
     if (!changed) continue;
     if (row.id.startsWith("vscode-family")) {
-      apps.add("Cursor");
+      apps.add("Grok Build");
       apps.add("Visual Studio Code");
     }
-    if (row.id.startsWith("cursor-")) apps.add("Cursor");
+    if (row.id.startsWith("cursor-")) apps.add("Grok Build");
     if (row.id.startsWith("antigravity")) apps.add("Antigravity IDE");
     if (row.id.startsWith("iterm")) apps.add("iTerm");
     if (row.id.startsWith("handy")) apps.add("Handy");
     if (row.id.startsWith("continue-")) {
-      apps.add("Cursor");
+      apps.add("Grok Build");
       apps.add("Visual Studio Code");
     }
     if (row.id.startsWith("chrome-")) apps.add("Google Chrome");

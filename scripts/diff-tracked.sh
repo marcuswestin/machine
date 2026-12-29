@@ -72,7 +72,7 @@ fi
 for editor in code cursor; do
   case "$editor" in
     code) cli="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"; editor_file="${repo_dir}/home/.dotfiles/vscode-family/extensions.code.txt" ;;
-    cursor) cli="/Applications/Cursor.app/Contents/Resources/app/bin/cursor"; editor_file="${repo_dir}/home/.dotfiles/vscode-family/extensions.cursor.txt" ;;
+    cursor) cli="/opt/homebrew/bin/cursor"; editor_file="${repo_dir}/home/.dotfiles/vscode-family/extensions.cursor.txt" ;;
   esac
   installed="$("$cli" --list-extensions | sort -fu)"
   desired="$(cat "${repo_dir}/home/.dotfiles/vscode-family/extensions.txt" "$editor_file" | sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' | sort -fu)"
