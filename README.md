@@ -17,13 +17,15 @@ Rerun the same command after an interrupted install, or run
 ## Daily use
 
 ```sh
-just help                      # List public workflows
+just help                      # Core commands (also shown by just alone)
+just help all                  # All public workflows
 just diff                      # Compare declared state with this Mac (read-only)
 just apply-to-machine          # Apply the repo to this Mac; asks before restarting apps
 just partial-apply-to-machine  # Apply without quitting or restarting apps
 just import-from-machine       # Review settings changed in app UIs and promote them into the repo
 just update                    # Update pinned taps and installed packages
-just prune                     # Review and remove undeclared packages and extensions
+just prune plan                # Preview removals
+just prune                     # Review and confirm removals
 just check                     # Validate the repo and this Mac's health (read-only)
 ```
 

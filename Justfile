@@ -6,12 +6,20 @@ REPO := justfile_directory()
 HOST := env_var_or_default("MACHINE_HOST", "machine")
 NIX_CMD := "nix --extra-experimental-features 'nix-command flakes'"
 
-# List public workflows.
-help:
-    @just --list --unsorted
+# Show the core workflow, or use `just help all` for every public recipe.
+help scope="core":
+    #!/usr/bin/env bash
+    case {{ quote(scope) }} in
+      core) just --list --unsorted --group Core ;;
+      all) just --list --unsorted ;;
+      *) printf 'usage: just help [core|all]\n' >&2; exit 64 ;;
+    esac
 
-# Apply repo declarations to this Mac, restarting affected apps after a [Y/n] prompt; dotfiles limits the scope.
-[group('Configure')]
+[private]
+core: help
+
+# Apply repo settings to this Mac. Confirm app restarts first.
+[group('Core')]
 apply-to-machine mode="full":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -28,8 +36,8 @@ partial-apply-to-machine:
     @printf 'Starting partial-apply-to-machine: no apps will be quit or restarted.\n'
     @MACHINE_APPLY_MODE=partial just _apply-to-machine
 
-# Review portable machine settings and import selected values into the repo.
-[group('Configure')]
+# Import reviewed settings from this Mac. Scopes include thaw, web-apps and removals.
+[group('Core')]
 import-from-machine scope="all":
     @bash "{{ REPO }}/scripts/save-machine-settings.sh" {{ quote(scope) }}
 
@@ -50,8 +58,8 @@ app action name:
     @case {{ quote(action) }} in track|retire) ;; *) echo "usage: just app track|retire NAME" >&2; exit 64 ;; esac
     @bun "{{ REPO }}/scripts/desktop-apps.ts" {{ quote(action) }} {{ quote(name) }}
 
-# Compare declared state with this Mac; snapshot compares an earlier local capture.
-[group('Inspect')]
+# Compare this Mac with the repo. Use `just diff apps` or `just diff settings` to narrow it.
+[group('Core')]
 diff scope="all" inventory="tracked":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -64,8 +72,8 @@ diff scope="all" inventory="tracked":
       *) printf 'usage: just diff [all|settings|apps|prune|snapshot [tracked|global]]\n' >&2; exit 64 ;;
     esac
 
-# Validate repo source, current machine health, or both (read-only).
-[group('Inspect')]
+# Check the repo and machine. Use `just check machine` for health only.
+[group('Core')]
 [positional-arguments]
 check scope="all" *args:
     #!/usr/bin/env bash
@@ -114,8 +122,8 @@ discover scope="global" inventory="tracked":
       *) printf 'usage: just discover [global|apps|snapshot [tracked|global]]\n' >&2; exit 64 ;;
     esac
 
-# Update pinned taps and installed packages, or upgrade declared casks only.
-[group('Maintain')]
+# Refresh package pins, apply settings without restarts and update managed packages.
+[group('Core')]
 [positional-arguments]
 update scope="all" *casks:
     #!/usr/bin/env bash
@@ -134,8 +142,8 @@ update scope="all" *casks:
       *) printf 'usage: just update [all|casks [cask...]]\n' >&2; exit 64 ;;
     esac
 
-# Review undeclared packages, extensions and explicitly retired apps before pruning.
-[group('Maintain')]
+# Preview with `just prune plan`. Run `just prune` to review and confirm removals.
+[group('Core')]
 prune mode="prompt":
     #!/usr/bin/env bash
     set -euo pipefail

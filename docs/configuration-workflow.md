@@ -1,6 +1,6 @@
 # Configuration workflow
 
-Run `just help` to see the grouped public recipes. Commands that compare or
+Run `just` or `just help` for core commands and `just help all` for the full list. Commands that compare or
 validate state do not apply settings. `just discover` writes only ignored local
 reports; it never promotes a candidate into active configuration.
 
