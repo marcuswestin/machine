@@ -16,10 +16,13 @@ struct OmiBenchMac: App {
 
     var body: some Scene {
         Window("Omi Bench", id: "status") {
-            MacStatusView(worker: worker)
+            MacWorkspace(worker: worker)
+                .frame(minWidth: 1020, minHeight: 680)
+                .preferredColorScheme(.dark)
         }
         .defaultLaunchBehavior(.presented)
-        .windowResizability(.contentSize)
+        .defaultSize(width: 1440, height: 900)
+        .windowResizability(.contentMinSize)
 
         MenuBarExtra {
             MacMenuView(worker: worker, inMenu: true)
@@ -75,32 +78,7 @@ private struct MacMenuIcon: View {
     }
 }
 
-private struct MacStatusView: View {
-    @ObservedObject var worker: MacWorker
-    @State private var selection = 0
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("View", selection: $selection) {
-                Text("Status").tag(0)
-                Text("Activity log").tag(1)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 24)
-            .padding(.top, 18)
-            .padding(.bottom, 10)
-
-            if selection == 0 {
-                MacMenuView(worker: worker)
-            } else {
-                MacActivityLog(worker: worker)
-            }
-        }
-    }
-}
-
-private struct MacActivityLog: View {
+struct MacActivityLog: View {
     @ObservedObject var worker: MacWorker
 
     var body: some View {

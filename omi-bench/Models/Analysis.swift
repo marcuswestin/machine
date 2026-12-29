@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 
+@available(macOS 26.0, *)
 enum LocalAnalysis {
     private enum Issue: LocalizedError {
         case unavailable(String), language, tooLong, invalid
@@ -126,7 +127,7 @@ enum LocalAnalysis {
             return try await session.respond(to: prompt, generating: type,
                                              options: GenerationOptions(temperature: 0.1)).content
         } catch {
-            if #available(iOS 27, *), let issue = error as? LanguageModelError {
+            if #available(iOS 27, macOS 27, *), let issue = error as? LanguageModelError {
                 switch issue {
                 case .unsupportedLanguageOrLocale: throw Issue.language
                 case .contextSizeExceeded: throw Issue.tooLong

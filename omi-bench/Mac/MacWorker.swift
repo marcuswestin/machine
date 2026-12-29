@@ -19,6 +19,12 @@ enum MacDriveFolder {
 
 @MainActor
 final class MacWorker: ObservableObject {
+    struct Completion: Codable, Identifiable {
+        let date: Date
+        let source: String
+        var id: Date { date }
+    }
+
     struct Activity: Codable, Identifiable, Equatable {
         let id: UUID
         let date: Date
@@ -30,7 +36,25 @@ final class MacWorker: ObservableObject {
     @Published private(set) var state = "Starting"
     @Published private(set) var detail = ""
     @Published private(set) var processed = 0
-    private var totalProcessed = UserDefaults.standard.integer(forKey: "MacWorker.totalProcessed")
+    @Published private(set) var totalProcessed = UserDefaults.standard.integer(forKey: "MacWorker.totalProcessed")
+    @Published private(set) var completions: [Completion] = []
+    @Published private(set) var library = RemoteLibrary.Snapshot()
+    @Published private(set) var pendant: MacPendantStatus?
+    @Published private(set) var phoneContact: Date?
+    @Published private(set) var scanError: String?
+    @Published var issue: String?
+    @Published var playing: [SourceRange] = []
+    @Published var analyzing: UUID?
+    @Published var notes: [MacNote] = []
+    @Published var analysisResults: [UUID: Insights] = [:]
+    var playback: MacPlayback?
+    let store: RecordingStore
+    private let scanner = RemoteLibrary()
+    var nextJob: Recording? { driveJobs.first?.clip }
+    var connectionLabel: String {
+        if !paired { return "Pairing required" }
+        return phoneContact == nil ? "Paired · Awaiting contact" : "Connected over Wi-Fi"
+    }
     @Published private(set) var pending = 0
     @Published private(set) var lastChecked: Date?
     @Published private(set) var modelStatus = "Checking model…"
@@ -40,7 +64,6 @@ final class MacWorker: ObservableObject {
     @Published private(set) var activities: [Activity]
     @Published var folder: URL?
 
-    private let store: RecordingStore
     private let engine = ParakeetEngine()
     private var loop: Task<Void, Never>?
     private var link: MacLinkServer?
@@ -60,6 +83,8 @@ final class MacWorker: ObservableObject {
         folder = defaults.string(forKey: "MacLink.folder").map { URL(fileURLWithPath: $0) } ?? MacDriveFolder.defaultFolder
         activities = (try? JSONDecoder().decode([Activity].self, from: defaults.data(forKey: Self.activityKey) ?? Data())) ?? []
         activities.removeAll { $0.message == "iCloud scan found 0 pending recordings" }
+        completions = (try? JSONDecoder().decode([Completion].self, from: defaults.data(forKey: "MacWorker.completions") ?? Data())) ?? []
+        loadNotes()
         if !paired { newCode() }
         record("Mac app started")
     }
@@ -85,9 +110,15 @@ final class MacWorker: ObservableObject {
                     lastLoggedModelStatus = modelStatus
                     if modelStatus == "Download required" { record("Transcription model is not installed") }
                 }
+                if let phoneContact, Date().timeIntervalSince(phoneContact) > 45 {
+                    self.phoneContact = nil
+                    pendant = nil
+                }
                 if modelStatus == "Installed" {
                     if link == nil { startLink() }
-                    await refresh()
+                }
+                await refresh()
+                if modelStatus == "Installed" {
                     if !busy && waitingForPhone == 0 && !driveJobs.isEmpty {
                         await processNext()
                         continue
@@ -128,6 +159,9 @@ final class MacWorker: ObservableObject {
     }
 
     func chooseFolder(_ url: URL) {
+        stopPlayback()
+        library = .init()
+        scanError = nil
         folder = url
         driveJobs.removeAll()
         pending = 0
@@ -143,6 +177,8 @@ final class MacWorker: ObservableObject {
                 await self?.setPaired(paired)
             }, status: { [weak self] challenge in
                 await self?.workerStatus(challenge)
+            }, pendantChanged: { [weak self] status in
+                await self?.updatePendant(status)
             }) { [weak self] url, recording in
                 guard let self else { throw CancellationError() }
                 return try await self.receive(recording, audio: url)
@@ -153,12 +189,23 @@ final class MacWorker: ObservableObject {
         } catch { detail = "Wi‑Fi handoff unavailable: \(error.localizedDescription)"; record("Local network listener failed") }
     }
 
+    private func updatePendant(_ status: MacPendantStatus) {
+        guard paired else { return }
+        pendant = status
+    }
+
     private func workerStatus(_ challenge: UUID) -> MacWorkerStatus? {
         guard paired else { return nil }
+        phoneContact = Date()
         return MacWorkerStatus(activity: state, pending: pending, processed: totalProcessed, challenge: challenge)
     }
 
-    private func completedJob() {
+    private func completedJob(source: String) {
+        completions.removeAll { Date().timeIntervalSince($0.date) > 86400 }
+        completions.append(Completion(date: Date(), source: source))
+        if let data = try? JSONEncoder().encode(completions) {
+            UserDefaults.standard.set(data, forKey: "MacWorker.completions")
+        }
         processed += 1
         totalProcessed += 1
         UserDefaults.standard.set(totalProcessed, forKey: "MacWorker.totalProcessed")
@@ -170,6 +217,8 @@ final class MacWorker: ObservableObject {
         if value {
             pairingCode = ""
         } else {
+            pendant = nil
+            phoneContact = nil
             newCode()
         }
         link?.advertise(paired: value, newCode: pairingCode)
@@ -177,22 +226,27 @@ final class MacWorker: ObservableObject {
         record(value ? "iPhone pairing confirmed" : "iPhone pairing removed")
     }
 
+    func requestScan() { lastDriveScan = .distantPast }
+
     private func refresh() async {
         guard let folder, Date().timeIntervalSince(lastDriveScan) >= 20 else { return }
         lastDriveScan = Date()
         let store = self.store
         do {
-            let jobs = try await Task.detached { try store.remoteJobs(in: folder) }.value
+            let snapshot = try await scanner.scan(store, in: folder)
             guard self.folder == folder else { return }
-            driveJobs = jobs
-            pending = jobs.count
+            library = snapshot
+            driveJobs = snapshot.jobs
+            pending = driveJobs.count
+            scanError = nil
             lastChecked = Date()
-            if !jobs.isEmpty {
-                record("iCloud scan found \(jobs.count) pending recording\(jobs.count == 1 ? "" : "s")")
+            if pending > 0 {
+                record("iCloud scan found \(pending) pending recording\(pending == 1 ? "" : "s")")
             }
         } catch {
-            detail = "iCloud: \(error.localizedDescription)"
-            record("iCloud scan failed")
+            guard self.folder == folder, !Task.isCancelled else { return }
+            if scanError == nil { record("iCloud scan failed") }
+            scanError = "iCloud: \(error.localizedDescription)"
         }
     }
 
@@ -214,7 +268,7 @@ final class MacWorker: ObservableObject {
         do {
             let store = self.store
             try await Task.detached { try store.publishRemote(run, for: job.clip, in: job.folder) }.value
-            completedJob()
+            completedJob(source: "iCloud")
             detail = "Published to iCloud"
             record(run.failure.map { "\($0) Saved to iCloud" } ?? "iCloud transcription published")
         } catch {
@@ -225,6 +279,7 @@ final class MacWorker: ObservableObject {
     }
 
     private func receive(_ clip: Recording, audio: URL) async throws -> Transcript {
+        phoneContact = Date()
         waitingForPhone += 1
         defer { waitingForPhone -= 1 }
         while busy { try await Task.sleep(for: .milliseconds(100)) }
@@ -232,7 +287,7 @@ final class MacWorker: ObservableObject {
         state = "Transcribing from iPhone"
         defer { busy = false; state = "Watching" }
         let run = try await transcribe(recording: clip, audio: audio)
-        completedJob()
+        completedJob(source: "Wi-Fi")
         detail = "Sent to iPhone"
         record("iPhone handoff completed")
         return run

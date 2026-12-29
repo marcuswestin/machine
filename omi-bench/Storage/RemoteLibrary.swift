@@ -32,16 +32,28 @@ actor RemoteLibrary {
     }
 
     private struct CachedClip {
-        let signature: String
+        let modified: Date
         let clip: Clip
     }
 
     private var cache: [String: CachedClip] = [:]
+    private var lastValidation = Date.distantPast
+    private let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd/HH-mm-ss"
+        return formatter
+    }()
 
     /// Scans metadata and transcript sidecars first. Audio is opened only for
     /// a clip with no successful run, when it is eligible for transcription.
     func scan(_ store: RecordingStore, in folder: URL) throws -> Snapshot {
         try store.remoteLibraryDirectory(folder)
+        if Date().timeIntervalSince(lastValidation) > 600 {
+            cache.removeAll(keepingCapacity: true)
+            lastValidation = Date()
+        }
         var snapshot = Snapshot()
         var paths = Set<String>()
         let days = try store.children(folder).filter {
@@ -78,8 +90,14 @@ actor RemoteLibrary {
     }
 
     private func cachedClip(_ store: RecordingStore, at folder: URL) throws -> Clip {
-        let signature = try signature(of: store, folder: folder)
-        if let cached = cache[folder.path], cached.signature == signature { return cached.clip }
+        // Completed runs are immutable directories published by atomic rename.
+        // A new run changes the parent directory. Revalidate the full tree
+        // periodically because iCloud can also hydrate a child in place.
+        let values = try folder.resourceValues(forKeys: [.contentModificationDateKey, .ubiquitousItemHasUnresolvedConflictsKey])
+        guard values.ubiquitousItemHasUnresolvedConflicts != true else { throw StoreError.conflict }
+        if let cached = cache[folder.path], cached.modified == values.contentModificationDate {
+            return cached.clip
+        }
         let recording = try store.remoteLibraryRecording(folder)
         guard !recording.source.hasPrefix("Synthetic · ") else { throw IgnoredSynthetic() }
         let runs = try store.remoteLibraryRuns(recording, in: folder).sorted { $0.created < $1.created }
@@ -92,36 +110,16 @@ actor RemoteLibrary {
         }
         let value = Clip(clip: recording, folder: folder, date: captureDate(folder, fallback: recording.created),
                          runs: runs, comment: comment)
-        cache[folder.path] = CachedClip(signature: signature, clip: value)
-        return value
-    }
-
-    private func signature(of store: RecordingStore, folder: URL) throws -> String {
-        let metadata = folder.appendingPathComponent("metadata.json")
-        try store.remoteLibraryFile(metadata)
-        var parts = [fileSignature(metadata)]
-        for child in try store.children(folder) where UUID(uuidString: child.lastPathComponent) != nil {
-            parts.append(child.lastPathComponent)
-            let json = child.appendingPathComponent("transcript.json")
-            let markdown = child.appendingPathComponent("transcript.md")
-            if (try? store.remoteLibraryFile(json)) != nil { parts.append(fileSignature(json)) }
-            if (try? store.remoteLibraryFile(markdown)) != nil { parts.append(fileSignature(markdown)) }
+        if let modified = values.contentModificationDate, !runs.isEmpty,
+           recording.source != "Comment" || comment != nil {
+            cache[folder.path] = CachedClip(modified: modified, clip: value)
         }
-        return parts.sorted().joined(separator: "|")
-    }
-
-    private func fileSignature(_ url: URL) -> String {
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        return "\(url.lastPathComponent):\(values?.fileSize ?? 0):\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+        return value
     }
 
     private func captureDate(_ folder: URL, fallback: Date) -> Date {
         let day = folder.deletingLastPathComponent().lastPathComponent
         let time = folder.lastPathComponent.split(separator: " ").first.map(String.init) ?? folder.lastPathComponent
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd/HH-mm-ss"
         return formatter.date(from: "\(day)/\(time)") ?? fallback
     }
 
