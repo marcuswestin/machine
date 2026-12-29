@@ -148,3 +148,9 @@
 - 2026-12-28 18:08 EST · Integration · Updated tap feedback, release status and storage, battery and summary notifications. Passed 196 host tests and four network tests. Signed phone resumed imports.
 - 2026-12-28 18:08 EST · Mac design · Reviewed rendered overview and conversation library mockups with synthetic content.
 - 2026-12-28 19:03 EST · Pendant markers · Recorded the four intended actions and cleared 45 existing markers at Ro’s request. Verified zero markers after relaunch and resumed background imports.
+- 2026-12-28 19:32 EST · design_review · Reviewed both Mac designs against available data and identified unsupported status and identity claims.
+- 2026-12-28 19:32 EST · telemetry · Added paired pendant status transport and verified network tests.
+- 2026-12-28 19:32 EST · library · Added iCloud recording and group snapshots. Passed host tests and checked live library counts.
+- 2026-12-28 19:32 EST · conversations · Built the Mac conversation browser and verified both window sizes offscreen.
+- 2026-12-28 19:32 EST · Mac integration · Removed empty scan entries, relaunched the native workspace and verified seven dark-mode screens. The active group index was still pending.
+- 2026-12-28 19:32 EST · Pendant feedback · Shortened mute and unmute gaps to 40 ms. Passed 197 host and four network tests, relaunched and confirmed background imports.
