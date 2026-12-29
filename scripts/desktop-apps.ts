@@ -9,7 +9,7 @@ type App = { name: string; id: string };
 type Bundle = App & { path: string; protected: boolean };
 type Cask = { name: string; args?: { appdir?: string } };
 type Artifact = { app?: unknown[]; uninstall?: { delete?: string[] }[] };
-type Policy = { manual: App[]; retired: (App | WebApp)[] };
+type Policy = { manual: App[]; retired: (App | WebApp)[]; remove: string[] };
 const root = join(import.meta.dir, "..");
 const policyPath = join(root, "config/desktop-apps.json");
 const modules = join(root, "modules/apps.nix");
@@ -179,7 +179,13 @@ function choose(state: ReturnType<typeof inventory>, mode: string, name: string)
 const [mode, name] = process.argv.slice(2);
 const state = inventory();
 if (mode === "diff") report(state);
-else if (mode === "review") reviewMissing(state);
+else if (mode === "import") {
+  for (const app of state.candidates) {
+    if (prompt(`Track ${app.name} as a manual installation? [y/N] `)?.toLowerCase() === "y") {
+      choose(state, "track", app.name);
+    }
+  }
+} else if (mode === "review") reviewMissing(state);
 else if (mode === "track" || mode === "retire") choose(state, mode, name);
 else if (mode === "plan" || mode === "apply") {
   for (const path of state.removals) {

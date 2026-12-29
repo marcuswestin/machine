@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then
-  printf 'usage: %s diff|apply host\n' "$0" >&2
+  printf 'usage: %s diff|apply|selected host\n' "$0" >&2
   exit 64
 fi
 
@@ -11,7 +11,7 @@ host="$2"
 nix_flags=(--extra-experimental-features 'nix-command flakes')
 
 case "$mode" in
-  diff | apply) ;;
+  diff | apply | selected) ;;
   *)
     printf 'unknown mode: %s\n' "$mode" >&2
     exit 64
@@ -70,8 +70,13 @@ if [ "$mode" = diff ]; then
   exit 0
 fi
 
+selected() {
+  [[ "$mode" == apply ]] || jq -e --arg key "$1" '.remove | index($key) != null' config/desktop-apps.json >/dev/null
+}
+
 if [ -n "$extra_casks" ]; then
   while IFS= read -r cask; do
+    selected "homebrew.cask.$cask" || continue
     # Avoid Homebrew's JSON cask API here; cask metadata bugs can break uninstall lookup.
     HOMEBREW_NO_AUTOREMOVE=1 HOMEBREW_NO_INSTALL_FROM_API=1 brew uninstall --cask --force "$cask"
   done <<< "$extra_casks"
@@ -79,6 +84,7 @@ fi
 
 if [ -n "$extra_formulae" ]; then
   while IFS= read -r formula; do
+    selected "homebrew.formula.$formula" || continue
     HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --force "$formula"
   done <<< "$extra_formulae"
 fi

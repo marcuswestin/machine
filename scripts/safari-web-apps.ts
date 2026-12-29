@@ -39,10 +39,15 @@ function capture() {
     console.log("Safari web apps already match the repo.");
     return;
   }
-  console.log("Review these names and URLs for private links and account-specific paths.");
-  for (const app of apps) console.log(`  ${app.name}  ${app.url}`);
-  if (apps.length && prompt("Save these Safari web apps to the repo? Type yes: ") === "yes") {
-    writeFileSync(manifest, output);
+  const saved: WebApp[] = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : [];
+  for (const app of apps) {
+    const index = saved.findIndex(item => item.name === app.name);
+    if (saved[index]?.url === app.url) continue;
+    if (prompt(`Track ${app.name} at ${app.url}? [y/N] `)?.toLowerCase() !== "y") continue;
+    if (index === -1) saved.push(app);
+    else saved[index] = app;
+    saved.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    writeFileSync(manifest, JSON.stringify(saved, null, 2) + "\n");
   }
 }
 

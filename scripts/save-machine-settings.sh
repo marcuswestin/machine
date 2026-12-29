@@ -5,8 +5,8 @@ repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
 scope="${1:-all}"
 case "$scope" in
-  all|browser|codex|claude|thaw|raycast|files|web-apps|removals) ;;
-  *) printf 'usage: just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps|removals]\n' >&2; exit 64 ;;
+  all|apps|browser|codex|claude|thaw|raycast|files|web-apps|removals) ;;
+  *) printf 'usage: just import-from-machine [all|apps|browser|codex|claude|thaw|raycast|files|web-apps|removals]\n' >&2; exit 64 ;;
 esac
 if [[ ! -t 0 ]]; then
   printf 'Run just import-from-machine in an interactive terminal.\n' >&2
@@ -18,6 +18,11 @@ fi
 
 printf 'Existing repo changes (left in place):\n'
 git status --short
+if [[ "$scope" == all || "$scope" == apps ]]; then
+  bun scripts/sync-review.ts preview "$scope"
+  bun scripts/desktop-apps.ts import
+  bun scripts/sync-review.ts import
+fi
 if [[ "$scope" == removals ]]; then
   bun scripts/desktop-apps.ts review
 fi
@@ -43,11 +48,13 @@ if [[ "$scope" == all || "$scope" == browser ]]; then
     fi
   fi
 fi
-if [[ "$scope" == all || "$scope" == web-apps ]]; then
+if [[ "$scope" == all || "$scope" == apps || "$scope" == web-apps ]]; then
   bun scripts/safari-web-apps.ts capture
 fi
 if [[ "$scope" == all ]]; then
-  bash scripts/export-thaw.sh
+  printf 'Import an updated Thaw profile? [y/N] '
+  IFS= read -r answer
+  if [[ "$answer" == y || "$answer" == Y ]]; then bash scripts/export-thaw.sh; fi
 fi
 if [[ "$scope" == all || "$scope" == raycast ]]; then
   printf '\n[PAUSED] Raycast export/import is disabled for the Spotlight trial.\n'

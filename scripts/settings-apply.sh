@@ -5,6 +5,19 @@ repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${repo_dir}/scripts/settings-prompt.sh"
 cd "$repo_dir"
 
+if [[ "${MACHINE_SYNC:-}" == 1 ]]; then
+  changes="$(git status --porcelain=v1 --untracked-files=normal)"
+  if [[ -n "$changes" ]]; then
+    printf 'This checkout has uncommitted changes. Sync will use the files on disk.\n%s\n' "$changes"
+    printf 'Apply this checkout anyway? [y/N] '
+    IFS= read -r answer || answer=""
+    if [[ "$answer" != y && "$answer" != Y ]]; then
+      printf 'Sync cancelled before applying any changes.\n'
+      exit 0
+    fi
+  fi
+fi
+
 # The full pass closes only apps with a saved setting that currently differs.
 partial_hint='To apply without quitting or restarting any apps, run: just partial-apply-to-machine'
 printf '%s\n' "$partial_hint"
@@ -14,6 +27,10 @@ printf 'Preparing the app restart plan (this can take several seconds)...\n'
 plan="$(MACHINE_RESTART_STRICT=1 just _restart-plan)"
 printf 'Docker settings import, export, and apply are disabled for now.\n'
 restart_apps=()
+removals=""
+if [[ "${MACHINE_SYNC:-}" == 1 ]]; then
+  removals="$(bun scripts/sync-review.ts plan)"
+fi
 if [[ -n "$plan" ]]; then
   while IFS= read -r app; do
     if [[ "$app" == Docker ]]; then continue; fi
@@ -43,6 +60,9 @@ ${plan:-   None detected.}
    a profile and export that profile to Desktop as a backup. Keep the backup
    outside the repo. On a fresh Mac with no Thaw setup, there is nothing to
    back up. Raycast native export/import is paused for the Spotlight trial.
+
+${removals:+After a successful apply, remove these reviewed items:
+$removals}
 
 Nothing has been applied or quit yet." "Restart the apps above and apply?" || confirm_status=$?
 if (( confirm_status == 2 )); then
@@ -130,6 +150,13 @@ for app in "${previously_running[@]}"; do
     restore_app "$app"
   fi
 done
+if [[ -n "$removals" ]]; then
+  if [[ "$(bun scripts/sync-review.ts plan)" != "$removals" ]]; then
+    printf 'Removal candidates changed. Review them again with just review-out.\n' >&2
+    exit 1
+  fi
+  just _sync-removals
+fi
 just diff settings
 printf 'Settings checks finished. Preparing the final visual checklist...\n'
 

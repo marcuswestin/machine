@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
-  printf 'usage: %s install|prune-diff|prune-apply\n' "$0" >&2
+  printf 'usage: %s install|prune-diff|prune-apply|prune-selected\n' "$0" >&2
   exit 64
 fi
 
@@ -14,7 +14,7 @@ cursor_file="$repo_dir/home/.dotfiles/vscode-family/extensions.cursor.txt"
 local_only_file="$repo_dir/config/editor-extensions/local-only.txt"
 
 case "$mode" in
-  install | prune-diff | prune-apply) ;;
+  install | prune-diff | prune-apply | prune-selected) ;;
   *)
     printf 'unknown mode: %s\n' "$mode" >&2
     exit 64
@@ -99,6 +99,9 @@ prune_apply_extensions() {
   fi
 
   while IFS= read -r extension; do
+    if [[ "$mode" == prune-selected ]]; then
+      jq -e --arg id "editor.$3.$extension" '.remove | index($id) != null' "$repo_dir/config/desktop-apps.json" >/dev/null || continue
+    fi
     # User-promoted built-ins (e.g. github.copilot-chat) require --force.
     "$cli" --uninstall-extension "$extension" --force
   done <<< "$extra"
@@ -124,8 +127,8 @@ case "$mode" in
   prune-diff)
     run_for_editors prune_diff_extensions
     ;;
-  prune-apply)
-    prune_apply_extensions "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$code_file"
-    prune_apply_extensions "/opt/homebrew/bin/cursor" "$cursor_file"
+  prune-apply|prune-selected)
+    prune_apply_extensions "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$code_file" "VS Code"
+    prune_apply_extensions "/opt/homebrew/bin/cursor" "$cursor_file" "Grok Build"
     ;;
 esac
