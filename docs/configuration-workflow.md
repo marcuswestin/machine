@@ -9,7 +9,8 @@ reports; it never promotes a candidate into active configuration.
   limits the scope to chezmoi, Handy's pinned model, and AeroSpace reload.
 - `just partial-apply-to-machine`: repo → Mac without quitting or restarting apps.
   It installs missing packages and writes all settings files it safely can.
-- `just import-from-machine [all|browser|codex|claude|thaw|raycast|files]`: Mac → repo.
+- `just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps]`: Mac → repo.
+- `just setup-web-apps`: create missing Safari web apps.
   Interactively reviews portable values and writes only selected declarations.
   It never applies, stages, commits, or pushes.
 - `just diff [all|settings|prune|snapshot [tracked|global]]`: read-only
@@ -80,6 +81,15 @@ neither path changes browser declarations based on an unreadable profile.
 For native exports, choose Desktop in the save panel. Look for the fresh file
 there first; if absent, check the folder shown in the panel and other likely
 export folders, then ask where it was saved. Do not substitute an older file.
+For Safari web apps, `just import-from-machine web-apps` previews names and
+start URLs from your Applications folder. Review the list before saving it to
+`config/safari-web-apps.json`. Full setup offers each missing app. For interactive
+setup, run `just setup-web-apps`. The script opens Safari's Add to Dock sheet
+when the terminal has Automation and Accessibility access. Confirm the name
+and click Add. If Safari redirects or macOS denies access, use File > Add to
+Dock on the intended page. The script checks the resulting name and URL.
+Partial apply and `just diff settings` only report missing apps.
+
 For Thaw, save the live layout and configuration into a profile before export.
 The global **Export Profiles** action can include several profiles;
 `just import-from-machine thaw` asks which one to keep in the repo. Thaw

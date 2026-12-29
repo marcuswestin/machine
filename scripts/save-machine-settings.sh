@@ -5,8 +5,8 @@ repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
 scope="${1:-all}"
 case "$scope" in
-  all|browser|codex|claude|thaw|raycast|files) ;;
-  *) printf 'usage: just import-from-machine [all|browser|codex|claude|thaw|raycast|files]\n' >&2; exit 64 ;;
+  all|browser|codex|claude|thaw|raycast|files|web-apps) ;;
+  *) printf 'usage: just import-from-machine [all|browser|codex|claude|thaw|raycast|files|web-apps]\n' >&2; exit 64 ;;
 esac
 if [[ ! -t 0 ]]; then
   printf 'Run just import-from-machine in an interactive terminal.\n' >&2
@@ -36,6 +36,9 @@ if [[ "$scope" == all || "$scope" == browser ]]; then
       exit "$browser_status"
     fi
   fi
+fi
+if [[ "$scope" == all || "$scope" == web-apps ]]; then
+  bun scripts/safari-web-apps.ts capture
 fi
 if [[ "$scope" == all || "$scope" == thaw ]]; then
   bash scripts/export-thaw.sh

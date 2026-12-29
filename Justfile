@@ -33,6 +33,11 @@ partial-apply-to-machine:
 import-from-machine scope="all":
     @bash "{{ REPO }}/scripts/save-machine-settings.sh" {{ quote(scope) }}
 
+# Create missing Safari web apps through the native Add to Dock sheet.
+[group('Configure')]
+setup-web-apps:
+    @bun "{{ REPO }}/scripts/safari-web-apps.ts" apply
+
 # Edit the menu bar wallpaper, or apply a preset once with value flags.
 [group('Configure')]
 [positional-arguments]
@@ -224,6 +229,7 @@ _chezmoi-apply:
     @"{{ REPO }}/scripts/aerospace-reload-config.sh"
 
 _settings-check:
+    @bun "{{ REPO }}/scripts/safari-web-apps.ts" check
     @bun "{{ REPO }}/scripts/check-app-defaults.ts" "{{ HOST }}"
     @bun "{{ REPO }}/scripts/app-preferences.ts" check
     @bun "{{ REPO }}/scripts/repo-settings-import.ts" "{{ REPO }}" --diff
@@ -364,8 +370,9 @@ _attention-required:
     @just _setup-xcode
     @just _git-auth
     @if [[ "${MACHINE_APPLY_MODE:-partial}" == full ]]; then \
-      just _raycast-settings-sync; just _thaw-profile-sync; \
+      just _raycast-settings-sync; just _thaw-profile-sync; just setup-web-apps; \
     else \
+      bun "{{ REPO }}/scripts/safari-web-apps.ts" check; \
       just _thaw-profile-sync check; bash "{{ REPO }}/scripts/raycast-settings-sync.sh" "{{ REPO }}" check; \
     fi
     @echo "Weather menu item: confirm System Settings > Menu Bar > Weather during the final visual check."

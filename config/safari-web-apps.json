@@ -24,11 +24,11 @@
     "url": "https://shibaristudy.com/catalog"
   },
   {
-    "name": "YouTube",
-    "url": "https://www.youtube.com/feed/history"
-  },
-  {
     "name": "YouTube Music",
     "url": "https://music.youtube.com/"
+  },
+  {
+    "name": "YouTube",
+    "url": "https://www.youtube.com/feed/history"
   }
 ]

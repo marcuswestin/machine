@@ -94,8 +94,8 @@ on-mode-changed = []
 
 # alt-b -> workspace B (LG UltraFine): Netflix (Safari Web App).
 [[on-window-detected]]
-  # Bundle id is the installed Safari Web App; name is "Home - Netflix".
-  if.app-id = 'com.apple.Safari.WebApp.127FB006-77AB-4A58-B61C-4FBAED3C4C06'
+  # Safari generates a different bundle identifier on each Mac.
+  if.app-name-regex-substring = '^Home - Netflix$'
   run = 'move-node-to-workspace B'
 
 # FaceTime call windows should float instead of participating in tiled layout.
