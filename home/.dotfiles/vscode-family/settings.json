@@ -1,16 +1,40 @@
 {
   "git.enabled": true,
   "scm.diffDecorations": "all",
+  // Full diffs open inline with per-hunk actions in the gutter.
+  "diffEditor.renderSideBySide": false,
+  "diffEditor.renderGutterMenu": true,
   "diffEditor.hideUnchangedRegions.enabled": false,
+  // Mute the editor's accessibility sound effects, not speech or system audio.
+  "accessibility.signalOptions.volume": 0,
+  // Mute sounds while moving through diffs and diagnostics; keep visual and spoken feedback.
+  "accessibility.signals.diffLineDeleted": {
+    "sound": "off"
+  },
+  "accessibility.signals.diffLineInserted": {
+    "sound": "off"
+  },
+  "accessibility.signals.diffLineModified": {
+    "sound": "off"
+  },
+  "accessibility.signals.lineHasError": {
+    "sound": "off"
+  },
+  "accessibility.signals.lineHasWarning": {
+    "sound": "off"
+  },
+  "accessibility.signals.positionHasError": {
+    "sound": "off"
+  },
+  "accessibility.signals.positionHasWarning": {
+    "sound": "off"
+  },
   "editor.renderLineHighlight": "all",
   "workbench.colorCustomizations": {
     "editorGutter.modifiedBackground": "#00aaff",
     "editorGutter.addedBackground": "#00ff66",
     "editorGutter.deletedBackground": "#ff3355"
   },
-  // Editor (appearance)
-  /////////////////////////////
-  "editor.fontSize": 13.5,
   "editor.lineHeight": 18,
   // "window.zoomLevel": 1.5, // Monitor extra large
   // "window.zoomLevel": 1.3, // Monitor large
@@ -20,6 +44,8 @@
   /////////////////////////////
   // `whichwrap`: b = Backspace, s = Space, h/l = normal/visual left/right motions, </> = normal/visual Left/Right arrows may cross line boundaries.
   "vim.whichwrap": "b,s,h,l,<,>",
+  // Use single-character Sneak for f so it can jump across lines.
+  "vim.sneakReplacesF": true,
   "vim.insertModeKeyBindings": [
     {
       "after": [
@@ -28,6 +54,15 @@
       "before": [
         "j",
         "j"
+      ]
+    },
+    {
+      "after": [
+        "<Esc>"
+      ],
+      "before": [
+        "k",
+        "k"
       ]
     }
   ],
@@ -129,10 +164,19 @@
         "Q"
       ]
     },
-    // `*` / `#`: next / previous whole-word match for text under cursor (replaces default `G` end-of-buffer, `F` backward-on-line `F{char}`).
+    // Shift-G searches the word under the cursor with exact case (\C); Shift-F keeps Vim's backward word search.
     {
       "after": [
-        "*"
+        "/",
+        "\\",
+        "C",
+        "\\",
+        "<",
+        "<C-r>",
+        "<C-w>",
+        "\\",
+        ">",
+        "<CR>"
       ],
       "before": [
         "G"
@@ -328,5 +372,8 @@
   "cursor.general.glassShowWarningNotifications": true,
   "cursor.composer.codeBlockWordWrap": true,
   "cursor.composer.usageSummaryDisplay": "always",
-  "gitlens.graph.details.location": "auto"
+  "gitlens.graph.details.location": "auto",
+  "diffEditor.ignoreTrimWhitespace": false,
+  "editor.accessibilitySupport": "on",
+  "editor.fontSize": 14
 }

@@ -1,11 +1,11 @@
 [
   {
-    "command": "composer.submit",
-    "key": "Enter"
-  },
-  {
     "command": "composer.queue",
     "key": "CmdOrCtrl+Enter"
+  },
+  {
+    "command": "composer.submit",
+    "key": "Enter"
   },
   {
     "command": "composer.submitInBackground",
@@ -16,7 +16,7 @@
     "key": null
   },
   {
-    "command": "hotkeyWindow",
-    "key": "Command+Alt+Space"
+    "command": "openAvatarOverlay",
+    "key": "Alt+Space"
   }
 ]

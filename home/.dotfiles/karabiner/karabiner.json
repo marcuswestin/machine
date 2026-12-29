@@ -17,9 +17,110 @@
                   "key_code": "caps_lock",
                   "modifiers": { "optional": ["any"] }
                 },
+                "conditions": [
+                  {
+                    "type": "frontmost_application_unless",
+                    "file_paths": [
+                      "^/Users/ro/Library/Application Support/ModrinthApp/meta/java_versions/.*",
+                      "^/Users/ro/Library/Application Support/minecraft/runtime/.*"
+                    ]
+                  }
+                ],
                 "to": [{ "key_code": "left_control" }],
                 "to_if_alone": [{ "key_code": "escape" }],
-                "parameters": { "basic.to_if_alone_timeout_milliseconds": 500 }
+                "parameters": { "basic.to_if_alone_timeout_milliseconds": 150 }
+              },
+              {
+                "type": "basic",
+                "from": {
+                  "key_code": "caps_lock",
+                  "modifiers": { "optional": ["any"] }
+                },
+                "conditions": [
+                  {
+                    "type": "frontmost_application_if",
+                    "file_paths": [
+                      "^/Users/ro/Library/Application Support/ModrinthApp/meta/java_versions/.*",
+                      "^/Users/ro/Library/Application Support/minecraft/runtime/.*"
+                    ]
+                  }
+                ],
+                "to": [{ "key_code": "left_control" }]
+              }
+            ]
+          },
+          {
+            "description": "Disable plain Command-H (Hide App) outside Cursor/Grok Build",
+            "manipulators": [
+              {
+                "type": "basic",
+                "from": {
+                  "key_code": "h",
+                  "modifiers": { "mandatory": ["command"], "optional": ["caps_lock"] }
+                },
+                "conditions": [
+                  {
+                    "type": "frontmost_application_unless",
+                    "bundle_identifiers": ["^com[.]todesktop[.]230313mzl4w4u92$"]
+                  }
+                ],
+                "to": [{ "key_code": "vk_none" }]
+              }
+            ]
+          },
+          {
+            "description": "Cursor/Grok Build: Command-H/L invokes the built-in previous/next editor shortcuts, Command-Shift-[ and Command-Shift-]",
+            "manipulators": [
+              {
+                "type": "basic",
+                "from": {
+                  "key_code": "h",
+                  "modifiers": { "mandatory": ["command"], "optional": ["caps_lock"] }
+                },
+                "conditions": [
+                  {
+                    "type": "frontmost_application_if",
+                    "bundle_identifiers": ["^com[.]todesktop[.]230313mzl4w4u92$"]
+                  }
+                ],
+                "to": [{ "key_code": "open_bracket", "modifiers": ["left_command", "left_shift"], "repeat": false }]
+              },
+              {
+                "type": "basic",
+                "from": {
+                  "key_code": "l",
+                  "modifiers": { "mandatory": ["command"], "optional": ["caps_lock"] }
+                },
+                "conditions": [
+                  {
+                    "type": "frontmost_application_if",
+                    "bundle_identifiers": ["^com[.]todesktop[.]230313mzl4w4u92$"]
+                  }
+                ],
+                "to": [{ "key_code": "close_bracket", "modifiers": ["left_command", "left_shift"], "repeat": false }]
+              }
+            ]
+          },
+          {
+            "description": "Control-apostrophe aliases Control-backtick for the terminal in Cursor, Claude Desktop, and ChatGPT/Codex",
+            "manipulators": [
+              {
+                "type": "basic",
+                "from": {
+                  "key_code": "quote",
+                  "modifiers": { "mandatory": ["control"], "optional": ["caps_lock"] }
+                },
+                "conditions": [
+                  {
+                    "type": "frontmost_application_if",
+                    "bundle_identifiers": [
+                      "^com[.]todesktop[.]230313mzl4w4u92$",
+                      "^com[.]anthropic[.]claudefordesktop$",
+                      "^com[.]openai[.]codex$"
+                    ]
+                  }
+                ],
+                "to": [{ "key_code": "grave_accent_and_tilde", "modifiers": ["left_control"], "repeat": false }]
               }
             ]
           }

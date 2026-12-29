@@ -46,9 +46,9 @@ in
       AppleInterfaceStyle = "Dark";
       ApplePressAndHoldEnabled = false; # Disable accent popup so held keys repeat.
       "com.apple.swipescrolldirection" = true; # Natural scrolling.
-      # macOS stores keyboard repeat timings in 15 ms units; this is a 150 ms
+      # macOS stores keyboard repeat timings in 15 ms units; this is a 120 ms
       # initial delay followed by a 30 ms repeat interval.
-      InitialKeyRepeat = 10;
+      InitialKeyRepeat = 8;
       KeyRepeat = 2;
     };
 

@@ -1,6 +1,12 @@
 [
   // Shortcut index: docs/keyboard-shortcuts.md in the machine repo.
   //
+  // ⌘ K (DISABLED) │ Remove Cursor's redirect to Agent Chat; leave other Command-K bindings alone.
+  {
+    "key": "cmd+k",
+    "command": "-cursor.cmdK.redirectToChat"
+  },
+  //
   // ⌘ Shift M │ Open the Markdown preview beside the source; from the preview, close it.
   {
     "key": "cmd+shift+m",
@@ -82,17 +88,30 @@
     "command": "search.action.focusPreviousSearchResult",
     "when": "inSearchEditor || (hasSearchResult && !editorTextFocus)"
   },
-  // ⌃ J/K
-  //    Move the current line down/up. (⌥ ↓/↑)
-  {
-    "key": "ctrl+k",
-    "command": "editor.action.moveLinesUpAction",
-    "when": "editorTextFocus && !editorReadonly"
-  },
+  // Keep the default Control-J Join Lines binding disabled.
   {
     "key": "ctrl+j",
-    "command": "editor.action.moveLinesDownAction",
-    "when": "editorTextFocus && !editorReadonly"
+    "command": "-editor.action.joinLines"
+  },
+  // ⌃ J/K
+  //    Jump to the next/previous blank line. (⌃ ↓/↑)
+  {
+    "key": "ctrl+j",
+    "command": "cursorMove",
+    "when": "editorTextFocus",
+    "args": {
+      "to": "nextBlankLine",
+      "by": "wrappedLine"
+    }
+  },
+  {
+    "key": "ctrl+k",
+    "command": "cursorMove",
+    "when": "editorTextFocus",
+    "args": {
+      "to": "prevBlankLine",
+      "by": "wrappedLine"
+    }
   },
   // ⌃ Shift J/K
   //    Copy the current line down/up. (⌃ Shift ↓/↑)
@@ -346,6 +365,12 @@
     "command": "cursorWordPartRight",
     "when": "textInputFocus"
   },
+  // ⌃ ↩ │ Split at the caret, or after it on the last character, without leaving Vim Normal mode.
+  {
+    "key": "ctrl+enter",
+    "command": "machineTools.splitLineAtCaret",
+    "when": "editorTextFocus && !editorReadonly && vim.active && vim.mode == 'Normal' && !editorHasSelection && !editorHasMultipleSelections && !notebookEditorFocused && !inSearchEditor && !inDebugRepl && !suggestWidgetVisible && !findInputFocussed && !terminalFocus"
+  },
   // ⌘ ↩ │ Accept a visible Cursor suggestion or Continue jump.
   {
     "key": "cmd+enter",
@@ -385,7 +410,7 @@
     }
   },
   // ⌃ ⌘ J/K
-  //    Next/previous blank line outside diffs. (⌃ ⌘ ↓/↑) (⌃ ↓/↑)
+  //    Next/previous unstaged change in a regular file, without wrapping.
   {
     "key": "ctrl+[ArrowUp]",
     "command": "cursorMove",
@@ -406,21 +431,13 @@
   },
   {
     "key": "ctrl+cmd+k",
-    "command": "cursorMove",
-    "when": "editorTextFocus && !isInDiffEditor",
-    "args": {
-      "to": "prevBlankLine",
-      "by": "wrappedLine"
-    }
+    "command": "machineTools.previousWorkingChange",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !isMergeEditor"
   },
   {
     "key": "ctrl+cmd+j",
-    "command": "cursorMove",
-    "when": "editorTextFocus && !isInDiffEditor",
-    "args": {
-      "to": "nextBlankLine",
-      "by": "wrappedLine"
-    }
+    "command": "machineTools.nextWorkingChange",
+    "when": "editorTextFocus && resourceScheme == file && !isInDiffEditor && !isMergeEditor"
   },
   {
     "key": "ctrl+cmd+up",
@@ -441,25 +458,25 @@
     }
   },
   // ⌃ ⌘ J/K
-  //    Next/previous change in a diff. (⌃ ⌘ ↓/↑)
+  //    Next/previous change in a diff, without wrapping. (⌃ ⌘ ↓/↑)
   {
     "key": "ctrl+cmd+k",
-    "command": "workbench.action.compareEditor.previousChange",
+    "command": "machineTools.previousWorkingChange",
     "when": "editorTextFocus && isInDiffEditor"
   },
   {
     "key": "ctrl+cmd+j",
-    "command": "workbench.action.compareEditor.nextChange",
+    "command": "machineTools.nextWorkingChange",
     "when": "editorTextFocus && isInDiffEditor"
   },
   {
     "key": "ctrl+cmd+up",
-    "command": "workbench.action.compareEditor.previousChange",
+    "command": "machineTools.previousWorkingChange",
     "when": "editorTextFocus && isInDiffEditor"
   },
   {
     "key": "ctrl+cmd+down",
-    "command": "workbench.action.compareEditor.nextChange",
+    "command": "machineTools.nextWorkingChange",
     "when": "editorTextFocus && isInDiffEditor"
   },
   // ⌘ ; │ Step into the next call while debugging.
@@ -616,7 +633,12 @@
     "command": "workbench.action.revertAndCloseActiveEditor",
     "when": "isMac && editorFocus && !isInDiffEditor && (resourceScheme == file || resourceScheme == untitled)"
   },
-  // ⌘ J │ Switch focus between the terminal and editor instead of toggling the panel.
+  // ⌃ Shift ' │ Open and focus the terminal without toggling it closed.
+  {
+    "key": "ctrl+shift+[Quote]",
+    "command": "workbench.action.terminal.focus"
+  },
+  // ⌘ J │ Switch focus between the terminal and editor when the editor text doesn't have focus.
   {
     "key": "cmd+j",
     "command": "-workbench.action.togglePanel"
@@ -624,12 +646,23 @@
   {
     "key": "cmd+j",
     "command": "workbench.action.terminal.focus",
-    "when": "!terminalFocus"
+    "when": "!terminalFocus && !editorTextFocus"
   },
   {
     "key": "cmd+j",
     "command": "workbench.action.focusActiveEditorGroup",
     "when": "terminalFocus"
+  },
+  // ⌘ J/K │ Jump to the bottom/top of the file.
+  {
+    "key": "cmd+j",
+    "command": "cursorBottom",
+    "when": "editorTextFocus && !terminalFocus"
+  },
+  {
+    "key": "cmd+k",
+    "command": "cursorTop",
+    "when": "editorTextFocus && !terminalFocus"
   },
   {
     "key": "cmd+;",
@@ -717,8 +750,14 @@
   },
   {
     "key": "ctrl+l",
-    "command": "cursorWordRight",
-    "when": "textInputFocus"
+    "command": "machineTools.lineEdgeForward",
+    "when": "editorTextFocus && !notebookEditorFocused && (!vim.active || vim.mode != 'Normal')"
+  },
+  {
+    "key": "ctrl+l",
+    "command": "machineTools.lineEdgeForward",
+    "args": { "onLastCharacter": true },
+    "when": "editorTextFocus && !notebookEditorFocused && vim.active && vim.mode == 'Normal'"
   },
   {
     "key": "shift+alt+right",
@@ -737,8 +776,8 @@
   },
   {
     "key": "ctrl+h",
-    "command": "cursorWordLeft",
-    "when": "textInputFocus"
+    "command": "machineTools.lineEdgeBackward",
+    "when": "editorTextFocus && !notebookEditorFocused"
   },
   {
     "key": "alt+left",
@@ -893,9 +932,9 @@
     },
     "when": "editorTextFocus && vim.active && vim.mode == 'Normal' && !editorReadonly && (editorLangId == markdown || editorLangId == mdx)"
   },
-  // ⌃ Shift A │ Stage the whole file, not just the current hunk, then advance the list selection.
+  // ⌘ ⌃ Shift A │ Stage the whole file, then advance the list selection.
   {
-    "key": "ctrl+shift+a",
+    "key": "cmd+ctrl+shift+a",
     "command": "extension.multiCommand.execute",
     "args": {
       "interval": 100,
@@ -907,25 +946,33 @@
     },
     "when": "!operationInProgress && (isInDiffEditor || git.activeResourceHasUnstagedChanges)"
   },
-  // ⌃ ⌥ Shift A │ Stage the current Git hunk in an unstaged inline or side-by-side diff.
+  // ⌘ ⌃ A │ Stage the current Git hunk in an unstaged inline or side-by-side diff.
   {
-    "key": "ctrl+alt+shift+a",
-    "command": "git.diff.stageHunk",
+    "key": "cmd+ctrl+a",
+    "command": "machineTools.stageWorkingHunk",
     "when": "editorTextFocus && isInDiffEditor && resourceScheme == file && !operationInProgress && diffEditorOriginalUri =~ /^git\\:.*%22ref%22%3A%22~%22%7D$/"
+  },
+  {
+    "key": "cmd+ctrl+a",
+    "command": "machineTools.stageWorkingHunk",
+    "when": "editorTextFocus && !isInDiffEditor && !isMergeEditor && resourceScheme == file && !editorReadonly && !editorHasSelection && !editorHasMultipleSelections && !operationInProgress"
+  },
+  // ⌃ ⌘ R │ Machine Tools: revert one unstaged hunk without saving.
+  {
+    "key": "ctrl+cmd+r",
+    "command": "machineTools.revertGitHunk",
+    "when": "editorTextFocus && !isMergeEditor && resourceScheme == file && !editorReadonly && !editorHasSelection && !editorHasMultipleSelections && !operationInProgress && (!isInDiffEditor || diffEditorOriginalUri =~ /^git\\:.*%22ref%22%3A%22~%22%7D$/)"
   },
   {
     "key": "ctrl+c",
     "command": "gitlens.toggleFileChanges",
     "when": "editorTextFocus"
   },
+  // ⌃ ⌘ E │ Open the editable working-tree diff, or switch its layout.
   {
-    "key": "alt+d",
-    "command": "workbench.action.toggleInlineDiffs"
-  },
-  // ⌥ E │ Switch between inline and side-by-side Git diffs.
-  {
-    "key": "alt+e",
-    "command": "toggle.diff.renderSideBySide"
+    "key": "cmd+ctrl+e",
+    "command": "machineTools.openWorkingTreeDiff",
+    "when": "editorTextFocus && !isMergeEditor && !dirtyDiffVisible && (resourceScheme == file || (isInDiffEditor && resourceScheme == git))"
   },
   // ⌘ N, ⌘ N │ Start a new agent from the empty agent workspace.
   {
@@ -937,18 +984,6 @@
     "key": "cmd+n",
     "command": "-glass.newAgentFromKeyboard",
     "when": "glassNoModalOpen && isGlassEmptyWorkspace"
-  },
-  // ⌥ Y/N
-  //    Accept/reject the current Cursor AI edit
-  {
-    "key": "alt+n",
-    "command": "editor.action.inlineDiffs.rejectPartialEdit",
-    "when": "editorTextFocus && inlineDiffs.activeEditorWithDiffs"
-  },
-  {
-    "key": "alt+y",
-    "command": "editor.action.inlineDiffs.acceptPartialEdit",
-    "when": "editorTextFocus && inlineDiffs.activeEditorWithDiffs"
   },
   {
     "key": "cmd+n",

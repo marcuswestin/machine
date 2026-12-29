@@ -133,10 +133,37 @@ activation only when the option does not exist or macOS requires a special path.
   behavior, alias, or scope changes.
   Use granular `### App - Task` headings. Keep Cursor's core sections in this
   order: Movement, Selection, Editing, Search.
+  Keep the cross-app `### Study` section at the top of the index. Put all newly
+  added shortcuts there first, then move them to their regular sections when asked.
   Merge one-entry groups into a single `App - Misc` section per app or macOS.
+  Start each section with “Sources:” and a bullet list linking to its repo
+  configuration sources and identifying built-in shortcuts. Note ownership
+  on an entry when multiple sources affect the same shortcut.
   Leave one blank line between shortcut entries, keeping their key lines and
   descriptions together.
+  In the shortcut index, order simultaneous modifiers as `Fn ⌃ ⌘ ⌥ Shift`
+  before the main key. Omit unused modifiers and separate keys with spaces.
+  Apply this order to aliases and to each step of a sequence independently;
+  do not reorder the steps or change binding definitions for notation alone.
+  For a documented disabled shortcut, append ` (DISABLED)` to its key line.
+  Label it only in the app or context where the binding is disabled.
+  Group four-direction shortcuts for the same action and context on one key
+  line in H/J/K/L order. List arrow equivalents, when bound, on a separate
+  line in ←/↓/↑/→ order. Describe directions in that same order.
+- Before adding or changing any shortcut, check for conflicts with macOS,
+  global app shortcuts (including AeroSpace and Karabiner), and the target
+  app's built-in, extension, and custom shortcuts. Check chord prefixes and
+  every relevant focus, editor, or modal context. Do not leave two active
+  actions competing for the same input. If intentionally replacing a default,
+  remove or narrow the old binding and document the change. Reuse keys only
+  in mutually exclusive contexts; do not rely on declaration order to resolve
+  an overlap. Verify which action runs in each affected context when possible,
+  and report any conflicts or behavior that could not be verified.
 - Use `apply_patch` for file edits.
+- Before editing a file the user may have open in Cursor or VS Code, run
+  `node extensions/machine-tools/buffer-status.js /absolute/path/to/file`.
+  A dirty or unknown result is not permission to write: verify the relevant
+  buffer is clean or ask the user to save it first.
 - Keep active config conservative and deterministic for fresh machines.
 - Do not import current-machine state into active config unless explicitly asked.
 - Do not add secrets, auth files, histories, caches, telemetry, SQLite DBs,
