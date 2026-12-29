@@ -33,6 +33,12 @@ partial-apply-to-machine:
 import-from-machine scope="all":
     @bash "{{ REPO }}/scripts/save-machine-settings.sh" {{ quote(scope) }}
 
+# Edit the menu bar wallpaper, or apply a preset once with value flags.
+[group('Configure')]
+[positional-arguments]
+edit-menu-bar *args:
+    @bash "{{ REPO }}/scripts/menu-bar/run.sh" "$@"
+
 # Compare declared state with this Mac; snapshot compares an earlier local capture.
 [group('Inspect')]
 diff scope="all" inventory="tracked":
@@ -348,6 +354,8 @@ _after-switch:
       echo "Restoring the declared display layout..."; \
       just _display-layout-apply; \
     fi
+    @echo "Applying the declared menu bar wallpaper to all connected displays..."
+    @just edit-menu-bar --once
     @echo "Reloading AeroSpace configuration..."
     @"{{ REPO }}/scripts/aerospace-reload-config.sh"
 

@@ -29,3 +29,20 @@ just check                     # Validate the repo and this Mac's health (read-o
 
 See [configuration commands](docs/configuration-workflow.md) for details.
 See [keyboard shortcuts](docs/keyboard-shortcuts.md) for the central shortcut index.
+
+### Menu bar wallpaper
+
+Run `just edit-menu-bar` on the Mac to tune the gradient interactively. The
+editor starts at `#373737` to `#000000` with a 90-pixel strip. Full and partial
+machine apply (including bootstrap and `just update`) set that same preset
+without opening the editor. It applies to every connected display in the current
+desktop session, with an image sized for each display.
+
+```sh
+just edit-menu-bar --once                            # Restore the machine preset
+just edit-menu-bar --top 404040 --bottom 000000 --height 95
+```
+
+Any value flag applies once; omitted values use the machine preset. Interactive
+edits change the current wallpaper, not the repo preset. Each apply uses fresh
+timestamped PNGs and keeps any older images still referenced by macOS.
