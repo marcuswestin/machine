@@ -150,7 +150,7 @@ activation only when the option does not exist or macOS requires a special path.
   before the main key. Omit unused modifiers and separate keys with spaces.
   Apply this order to aliases and to each step of a sequence independently;
   do not reorder the steps or change binding definitions for notation alone.
-  For a documented disabled shortcut, append ` (DISABLED)` to its key line.
+  For a documented disabled shortcut, append `(DISABLED)` to its key line.
   Label it only in the app or context where the binding is disabled.
   Group four-direction shortcuts for the same action and context on one key
   line in H/J/K/L order. List arrow equivalents, when bound, on a separate

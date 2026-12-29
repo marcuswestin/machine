@@ -14,7 +14,12 @@ test("checks matching files only and never reads buffer contents", t => {
   const file = path.join(dir, "photo.tao"), alias = path.join(dir, "alias.tao");
   fs.writeFileSync(file, "");
   fs.symlinkSync(file, alias);
-  const dirty = { ...doc(file, true), getText() { assert.fail("Must not read text"); } };
+  const dirty = {
+    ...doc(file, true),
+    getText() {
+      assert.fail("Must not read text");
+    },
+  };
   assert.equal(documentStatus([dirty], alias), "dirty");
   assert.equal(documentStatus([doc(file, false), doc(alias, true, "git")], file), "clean");
   assert.equal(documentStatus([dirty], path.join(dir, "other.tao")), "not-open");

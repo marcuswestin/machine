@@ -9,8 +9,11 @@ const hostPattern = /^host-(\d+)-[a-f\d-]{36}$/;
 const requestPattern = /^check-[a-f\d-]{36}$/;
 
 function privateDirectory(directory) {
-  try { fs.mkdirSync(directory, { mode: 0o700 }); }
-  catch (error) { if (error.code !== "EEXIST") throw error; }
+  try {
+    fs.mkdirSync(directory, { mode: 0o700 });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
   const stat = fs.lstatSync(directory);
   if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) {
     throw new Error("Buffer status directory is not private.");
@@ -18,14 +21,19 @@ function privateDirectory(directory) {
 }
 
 function canonical(file) {
-  try { return fs.realpathSync.native(file); }
-  catch { return path.resolve(file); }
+  try {
+    return fs.realpathSync.native(file);
+  } catch {
+    return path.resolve(file);
+  }
 }
 
 function documentStatus(documents, file) {
   const target = canonical(file);
-  const matches = documents.filter(doc => doc.uri.scheme === "file" &&
-    canonical(doc.uri.fsPath) === target);
+  const matches = documents.filter(doc =>
+    doc.uri.scheme === "file"
+    && canonical(doc.uri.fsPath) === target
+  );
   if (matches.some(doc => doc.isDirty)) return "dirty";
   return matches.length ? "clean" : "not-open";
 }
@@ -34,7 +42,11 @@ function serveBufferStatus(documents, directory = defaultDirectory()) {
   privateDirectory(directory);
   const host = `host-${process.pid}-${randomUUID()}`;
   const registration = path.join(directory, host);
-  const removeRegistration = () => { try { fs.unlinkSync(registration); } catch {} };
+  const removeRegistration = () => {
+    try {
+      fs.unlinkSync(registration);
+    } catch {}
+  };
   function replyTo(name) {
     try {
       const request = path.join(directory, name);
@@ -53,13 +65,24 @@ function serveBufferStatus(documents, directory = defaultDirectory()) {
   // directory; don't inspect documents unless a request is waiting.
   const timer = setInterval(() => {
     let names;
-    try { names = fs.readdirSync(directory); } catch { return; }
+    try {
+      names = fs.readdirSync(directory);
+    } catch {
+      return;
+    }
     names.filter(name => requestPattern.test(name)).forEach(replyTo);
   }, 200);
   timer.unref();
-  const dispose = () => { clearInterval(timer); removeRegistration(); };
-  try { fs.writeFileSync(registration, "", { mode: 0o600, flag: "wx" }); }
-  catch (error) { dispose(); throw error; }
+  const dispose = () => {
+    clearInterval(timer);
+    removeRegistration();
+  };
+  try {
+    fs.writeFileSync(registration, "", { mode: 0o600, flag: "wx" });
+  } catch (error) {
+    dispose();
+    throw error;
+  }
   return { dispose };
 }
 
@@ -67,8 +90,11 @@ function activeHosts(directory) {
   return fs.readdirSync(directory).filter(name => {
     const match = hostPattern.exec(name);
     if (!match) return false;
-    try { process.kill(Number(match[1]), 0); }
-    catch (error) { if (error.code === "ESRCH") return false; }
+    try {
+      process.kill(Number(match[1]), 0);
+    } catch (error) {
+      if (error.code === "ESRCH") return false;
+    }
     return true;
   }).sort();
 }
@@ -88,8 +114,12 @@ async function queryBufferStatus(file, directory = defaultDirectory(), timeout =
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       const statuses = hosts.map(host => {
-        try { return fs.readFileSync(path.join(request, host), "utf8"); }
-        catch (error) { if (error.code === "ENOENT") return undefined; throw error; }
+        try {
+          return fs.readFileSync(path.join(request, host), "utf8");
+        } catch (error) {
+          if (error.code === "ENOENT") return undefined;
+          throw error;
+        }
       });
       if (statuses.includes("dirty")) return "dirty";
       const complete = statuses.every(status => status === "clean" || status === "not-open");
@@ -117,8 +147,11 @@ if (require.main === module) {
       return { file: path.resolve(file), status };
     })).then(results => {
       console.log(JSON.stringify(results));
-      process.exitCode = results.some(result => result.status === "dirty") ? 1 :
-        results.every(result => result.status === "clean") ? 0 : 2;
+      process.exitCode = results.some(result => result.status === "dirty")
+        ? 1
+        : results.every(result => result.status === "clean")
+        ? 0
+        : 2;
     });
   }
 }

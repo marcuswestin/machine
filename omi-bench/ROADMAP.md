@@ -35,11 +35,11 @@ Check [word attribution](Models/Engines.swift) against a version that leaves nea
 
 - [Community-1 comparison](Models/CommunityTrial.swift) on the iPhone used 20 minutes of saved audio in 14 windows, covering 195 lines, 85 short lines of 0.25–2 s and all eight candidate short replies. The sample prioritized short replies. Existing per-recording labels are proxies, so added coverage cannot establish identity accuracy.
 
-| Setting | Assigned short lines | Assigned lines | Separated replies | Model time |
-| --- | ---: | ---: | ---: | ---: |
-| Current 1 s, 20% | 35/85 | 119/195 | 5/8 | 23.7 s |
-| 0.25 s, 20% | 50/85 | 135/195 | 5/8 | 23.8 s |
-| 1 s, 5% | 38/85 | 122/195 | 6/8 | 25.6 s |
+| Setting          | Assigned short lines | Assigned lines | Separated replies | Model time |
+| ---------------- | -------------------: | -------------: | ----------------: | ---------: |
+| Current 1 s, 20% |                35/85 |        119/195 |               5/8 |     23.7 s |
+| 0.25 s, 20%      |                50/85 |        135/195 |               5/8 |     23.8 s |
+| 1 s, 5%          |                38/85 |        122/195 |               6/8 |     25.6 s |
 
 The shorter minimum added 15 short-line labels and lost none. Neither variant changed the speaker relationship of any of the 63 already assigned adjacent pairs. The 5% setting separated one additional reply. Keep the production settings pending labeled checks of the new assignments.
 

@@ -7,10 +7,12 @@ const key = "enable-proposed-api";
 const extensionId = "machine-local.machine-tools";
 
 function addProposal(source) {
-  const tokens = [...source.matchAll(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}\[\]:,]|[^\s{}\[\]:,"/]+|[^\s]/g)]
+  const tokens = [
+    ...source.matchAll(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[{}\[\]:,]|[^\s{}\[\]:,"/]+|[^\s]/g),
+  ]
     .filter(([value]) => !value.startsWith("//") && !value.startsWith("/*"));
-  const normalized = tokens.filter(([value], index) =>
-    value !== "," || !["}", "]"].includes(tokens[index + 1]?.[0])).map(([value]) => value).join(" ");
+  const normalized = tokens.filter(([value], index) => value !== "," || !["}", "]"].includes(tokens[index + 1]?.[0]))
+    .map(([value]) => value).join(" ");
   const parsed = JSON.parse(normalized);
   if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
     throw new Error("Expected an argv.json object");
@@ -19,7 +21,7 @@ function addProposal(source) {
   const candidates = [];
   for (let i = 0; i < tokens.length; i++) {
     const value = tokens[i][0];
-    if (depth === 1 && value.startsWith('"') && tokens[i + 1]?.[0] === ":" && JSON.parse(value) === key) {
+    if (depth === 1 && value.startsWith("\"") && tokens[i + 1]?.[0] === ":" && JSON.parse(value) === key) {
       candidates.push(i);
     }
     if (value === "{" || value === "[") depth++;
@@ -49,8 +51,16 @@ function update(file) {
     mode = fs.statSync(file).mode & 0o777;
     existed = true;
   } catch (error) {
-    if (error.code !== "ENOENT" || fs.existsSync(file) ||
-        (() => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } })()) throw error;
+    if (
+      error.code !== "ENOENT" || fs.existsSync(file)
+      || (() => {
+        try {
+          return fs.lstatSync(file).isSymbolicLink();
+        } catch {
+          return false;
+        }
+      })()
+    ) throw error;
   }
   const updated = addProposal(source);
   if (updated === source) return;
