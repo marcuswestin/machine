@@ -31,7 +31,22 @@ desired_cask_aliases="$(
     | awk '{ print; sub(/^.*\//, ""); print }' \
     | sort -fu
 )"
-extra_casks="$(comm -23 <(brew list --cask | sort -fu) <(printf '%s\n' "$desired_cask_aliases"))"
+# A renamed cask may still be listed under its old token. Compare the
+# installed Caskroom directories, so a symlink cannot trigger an uninstall.
+caskroom="$(brew --prefix)/Caskroom"
+canonical_casks() {
+  while IFS= read -r token; do
+    [[ -n "$token" ]] || continue
+    if [[ -L "$caskroom/$token" ]]; then
+      basename "$(realpath "$caskroom/$token")"
+    else
+      printf '%s\n' "$token"
+    fi
+  done
+}
+installed_casks="$(brew list --cask | canonical_casks | sort -fu)"
+desired_cask_aliases="$(printf '%s\n' "$desired_cask_aliases" | canonical_casks | sort -fu)"
+extra_casks="$(comm -23 <(printf '%s\n' "$installed_casks") <(printf '%s\n' "$desired_cask_aliases"))"
 
 awk -F'"' '/^brew "/ { print $2 }' "$brewfile" | sort -fu > "$desired_formulae"
 installed_formulae="$(
