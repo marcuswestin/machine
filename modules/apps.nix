@@ -10,7 +10,7 @@
       "anomalyco/tap/opencode"
       "mobile-dev-inc/tap/maestro"
       # Tart runs the macOS/Linux VMs used by local isolation workflows.
-      "cirruslabs/cli/tart"
+      "openai/tools/tart"
       {
         name = "ollama";
         # Keep the local Ollama server available at login.

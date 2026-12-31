@@ -11,11 +11,13 @@ let
   brew = config.nix-homebrew;
   prefix = config.homebrew.prefix;
   owner = lib.escapeShellArg "${brew.user}:${brew.group}";
-  brewAsOwner = ''
+  brewCommand = extraEnv: ''
     /usr/bin/sudo --user=${lib.escapeShellArg brew.user} --set-home \
-      env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_FROM_API=1 HOMEBREW_NO_AUTOREMOVE=1 \
+      env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_AUTOREMOVE=1 ${extraEnv} \
       ${lib.escapeShellArg "${prefix}/bin/brew"}
   '';
+  brewAsOwner = brewCommand "HOMEBREW_NO_INSTALL_FROM_API=1";
+  brewApiAsOwner = brewCommand "";
   # A fully qualified package name has the form owner/tap/package.
   tapPackages =
     packages:
@@ -39,6 +41,7 @@ in
       "mobile-dev-inc/homebrew-tap" = inputs.homebrew-mobile-dev-inc-tap;
       "nikitabobko/homebrew-tap" = inputs.homebrew-nikitabobko-tap;
       "steipete/homebrew-tap" = inputs.homebrew-steipete-tap;
+      "openai/homebrew-tools" = inputs.homebrew-openai-tools;
     };
     user = user;
 
@@ -47,7 +50,7 @@ in
     trust = {
       # Tart loads softnet as a dependency; Homebrew requires each tap formula
       # to be trusted before it can load the declared package's dependency tree.
-      formulae = tapPackages config.homebrew.brews ++ [ "cirruslabs/cli/softnet" ];
+      formulae = tapPackages config.homebrew.brews ++ [ "openai/tools/softnet" ];
       casks = tapPackages config.homebrew.casks;
     };
   };
@@ -62,15 +65,16 @@ in
     global.autoUpdate = true;
 
     onActivation = {
-      autoUpdate = true;
+      # nix-darwin puts mas on PATH for Bundle. Homebrew's auto-update
+      # re-executes brew with a stripped PATH, losing that Nix executable.
+      # The explicit update workflow refreshes taps separately.
+      autoUpdate = false;
       cleanup = "none";
       extraEnv = {
         HOMEBREW_NO_ANALYTICS = "1";
         HOMEBREW_NO_ENV_HINTS = "1";
-        # Homebrew 5.1.7 can crash while converting cask API JSON
-        # dependencies (`undefined method 'to_sym' for nil`) during
-        # `brew fetch`. Use tapped cask definitions during activation.
-        HOMEBREW_NO_INSTALL_FROM_API = "1";
+        # Bundle must read core formulae through the API. The live core tap
+        # uses manifest_sha256, which the pinned brew cannot parse.
       };
       upgrade = false;
     };
@@ -136,6 +140,19 @@ in
 
     # Explicit package replacements only, before Bundle resolves conflicts.
     # Fetch first; uninstall without --zap so Claude's settings/auth survive.
+    # The renamed Grok Build cask still owns the cursor launcher. Homebrew
+    # cannot adopt a link to the former Cursor.app path. Replace only that
+    # exact link and retain the original app and user data.
+    cursor_link="${prefix}/bin/cursor"
+    old_launcher="/Applications/Cursor.app/Contents/Resources/app/bin/code"
+    if [ "$(readlink "$cursor_link" || true)" = "$old_launcher" ]; then
+      ${lib.trim brewAsOwner} fetch --cask grok-build-app
+      rm -- "$cursor_link"
+      if ! ${lib.trim brewAsOwner} install --cask --adopt grok-build-app; then
+        ln -s "$old_launcher" "$cursor_link"
+        exit 1
+      fi
+    fi
     installed_casks="$(${lib.trim brewAsOwner} list --cask)"
     while IFS= read -r cask; do
       if [ "$cask" = claude-code ]; then
@@ -169,22 +186,20 @@ in
     # dependencies left unlinked by an earlier interrupted/permission-failed run.
     # Only consider dependencies of our declared formulae; keep keg-only JDK 17
     # isolated and never overwrite another package's links.
-    declared_formulae=(${lib.escapeShellArgs (map (package: package.name) config.homebrew.brews)})
-    dependencies="$(${lib.trim brewAsOwner} deps --formula --union --installed "''${declared_formulae[@]}")"
-    dependency_names=()
-    while IFS= read -r dependency; do
-      [ -z "$dependency" ] || dependency_names+=("$dependency")
-    done <<< "$dependencies"
-    if [ "''${#dependency_names[@]}" -gt 0 ]; then
-      dependency_info="$(${lib.trim brewAsOwner} info --json=v2 --formula "''${dependency_names[@]}")"
-      unlinked="$(printf '%s' "$dependency_info" | ${lib.getExe pkgs.jq} -r '
-        .formulae[] | select(.keg_only == false and (.installed | length) > 0)
+    # Installed receipts retain the actual dependency graph across tap moves.
+    # Use the formula API here because the live core tap uses a newer bottle DSL.
+    unlinked="$(${lib.trim brewApiAsOwner} info --json=v2 --installed --formula \
+      | ${lib.getExe pkgs.jq} -r --argjson declared ${lib.escapeShellArg (builtins.toJSON (map (package: baseNameOf package.name) config.homebrew.brews))} '
+        .formulae as $all
+        | [$all[] | select(.name as $name | $declared | index($name))
+           | .installed[].runtime_dependencies[]?.full_name | split("/")[-1]] as $deps
+        | $all[] | select(.name as $name | $deps | index($name))
+        | select(.keg_only == false and (.installed | length) > 0)
         | select(.linked_keg == null or .linked_keg == "") | .full_name
       ')"
-      while IFS= read -r formula; do
-        [ -z "$formula" ] || ${lib.trim brewAsOwner} link "$formula"
-      done <<< "$unlinked"
-    fi
+    while IFS= read -r formula; do
+      [ -z "$formula" ] || ${lib.trim brewApiAsOwner} link "$formula"
+    done <<< "$unlinked"
 
     # Register the declared JDK with /usr/libexec/java_home. Do not force-link
     # keg-only Java 17 over Maestro's newer openjdk dependency or edit shell PATH.

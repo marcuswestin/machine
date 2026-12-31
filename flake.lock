@@ -102,6 +102,22 @@
         "url": "https://github.com/nikitabobko/homebrew-tap"
       }
     },
+    "homebrew-openai-tools": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797869677,
+        "narHash": "sha256-O+Zl55Fz7ArUBNax6Mfv+6YxMSUTD2FvWI8VG/kRWPw=",
+        "ref": "refs/heads/main",
+        "rev": "f33522627722fbdf2dafa18919fa5f6bfb076894",
+        "revCount": 175,
+        "type": "git",
+        "url": "https://github.com/openai/homebrew-tools"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://github.com/openai/homebrew-tools"
+      }
+    },
     "homebrew-steipete-tap": {
       "flake": false,
       "locked": {
@@ -180,6 +196,7 @@
         "homebrew-cask": "homebrew-cask",
         "homebrew-mobile-dev-inc-tap": "homebrew-mobile-dev-inc-tap",
         "homebrew-nikitabobko-tap": "homebrew-nikitabobko-tap",
+        "homebrew-openai-tools": "homebrew-openai-tools",
         "homebrew-steipete-tap": "homebrew-steipete-tap",
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",

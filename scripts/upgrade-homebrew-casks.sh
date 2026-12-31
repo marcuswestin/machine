@@ -101,5 +101,5 @@ fi
 printf 'Upgrading Homebrew casks:\n'
 printf '  %s\n' "${upgrade_casks[@]}"
 # Use the declared tap-qualified names, so local casks do not resolve to public casks.
-# Match nix-darwin Homebrew activation: tapped cask files avoid JSON API DSL issues.
+# Use the pinned tap files for explicit cask upgrades.
 brew upgrade --cask "${upgrade_casks[@]}"

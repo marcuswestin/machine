@@ -29,6 +29,10 @@
       url = "git+https://github.com/steipete/homebrew-tap";
       flake = false;
     };
+    homebrew-openai-tools = {
+      url = "git+https://github.com/openai/homebrew-tools";
+      flake = false;
+    };
   };
 
   outputs =

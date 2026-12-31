@@ -56,7 +56,14 @@ extra_casks="$(comm -23 <(printf '%s\n' "$installed_casks") <(printf '%s\n' "$de
 installed_formulae="$(
   brew leaves --installed-on-request 2>/dev/null || brew leaves
 )"
-extra_formulae="$(comm -23 <(printf '%s\n' "$installed_formulae" | sort -fu) "$desired_formulae")"
+# Bundle matches a formula to the Cellar rack by its short name. A receipt
+# can retain the old tap after a move, such as cirruslabs/cli/tart.
+extra_formulae="$(
+  printf '%s\n' "$installed_formulae" | sort -fu | awk -F/ '
+    FILENAME == ARGV[1] { keep[$NF] = 1; next }
+    NF && !($NF in keep)
+  ' "$desired_formulae" -
+)"
 
 if [ "$mode" = diff ]; then
   if [ -n "$extra_casks" ]; then

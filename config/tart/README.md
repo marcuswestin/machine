@@ -1,6 +1,6 @@
 # Tart on this machine
 
-`modules/apps.nix` installs `cirruslabs/cli/tart` through Homebrew. Tart has no
+`modules/apps.nix` installs `openai/tools/tart` through Homebrew. Tart has no
 host-wide preference file to import here. The current `~/.tart` contains OCI
 image caches and no local VMs, so there are no VM resource settings to preserve.
 
