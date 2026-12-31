@@ -27,3 +27,24 @@ Two reports were closed after checking callers. [Moment rows](../../omi-bench/Ap
 ## Verification and remaining work
 
 The reviewed build passed 195 host tests, 11 BLE fixture checks, property-list lint and diff whitespace checks. Signed relaunch resumed automatic imports. The isolated dark-mode simulator showed the stage toggle checked after relaunch. The synthetic restart reproduced the open finding. Physical interruption, iCloud provider behavior, background scheduling and the feel of duration-mode feedback remain unverified in this review. Recheck fixes and subsequent edits against the recorded snapshot. Review findings remain open pending implementation.
+
+## Machine setup review on main
+
+First recorded machine setup review, 2026-12-31. The scope excludes `omi-bench/`.
+The baseline was the fork point with `origin/main`, `3889a98c164f49c1b4aebad03aef38b2cd433bb2`.
+The last reviewed machine setup commit is `83e7b87f86f43e478e116026ae17f66948376971`.
+The committed diff matches the reviewed snapshot of 24 tracked changes and
+three new files. The tracked binary diff SHA-256 was
+`f279453427847ac2529c698eb9d98e1287178d05b313a77cd8c5f3b492e723fc`.
+
+Independent review covered Homebrew and Tart, wallpaper confirmation,
+retirements, setup prompts, timers and sudo handling. The live sync completed
+with an empty prune plan. The machine check reported zero failures and one
+Time Machine warning. All 56 tests passed. The repository formatter still
+flags `omi-bench/Fixtures/period-review.ts`. Docker permissions prevented
+verification of its paused settings sync.
+
+The live run requested sudo again during its second Nix switch. An isolated
+run verified one initial authorization and one switch with matching defaults,
+and a second switch when defaults drifted. A live run of the revised path
+remains pending. macOS can request authorization again if the timestamp expires.
