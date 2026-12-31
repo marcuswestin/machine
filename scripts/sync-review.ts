@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pendingRetirements } from "./retirements";
 import { manifest, type WebApp } from "./safari-web-apps";
 
 const root = join(import.meta.dir, "..");
@@ -19,6 +20,7 @@ function run(...args: string[]) {
 }
 
 function validate() {
+  pendingRetirements();
   if (![policy.remove, policy.manual, policy.retired, policy.ignore].every(Array.isArray)) {
     throw new Error("Invalid desktop app policy.");
   }

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { appArtifactPath } from "./doctor";
+import { pendingRetirements } from "./retirements";
 import { installed as installedWebApps, manifest, type WebApp } from "./safari-web-apps";
 
 type App = { name: string; id: string };
@@ -92,7 +93,7 @@ function inventory() {
     !policy.manual.some(item => item.id === app.id)
     && !policy.retired.some(item => "id" in item && item.id === app.id)
   );
-  const removals: string[] = [];
+  const removals = pendingRetirements();
   for (const item of policy.retired) {
     if ("id" in item) {
       const match = standalone.find(app => app.id === item.id && app.name === item.name);
@@ -193,15 +194,8 @@ else if (mode === "plan" || mode === "apply") {
   for (const path of state.removals) {
     console.log(`[PRUNE] Move to Trash ${path}`);
     if (mode === "apply") {
-      execFileSync("/usr/bin/osascript", [
-        "-e",
-        "on run argv",
-        "-e",
-        "tell application \"Finder\" to delete (POSIX file (item 1 of argv))",
-        "-e",
-        "end run",
-        path,
-      ]);
+      // Finder can reject hidden POSIX paths. macOS trash handles them directly.
+      execFileSync("trash", ["-s", path], { stdio: "inherit" });
     }
   }
 } else throw new Error("Expected diff, review, track, retire, plan or apply.");

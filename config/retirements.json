@@ -1,0 +1,13 @@
+[
+  { "owner": "Continue", "type": "directory", "path": ".continue" },
+  {
+    "owner": "Continue",
+    "type": "directory",
+    "path": "Library/Application Support/Code/User/globalStorage/continue.continue"
+  },
+  {
+    "owner": "Continue",
+    "type": "directory",
+    "path": "Library/Application Support/Cursor/User/globalStorage/continue.continue"
+  }
+]

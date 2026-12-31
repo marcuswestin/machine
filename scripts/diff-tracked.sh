@@ -69,6 +69,7 @@ if [[ -n "$desired_ids" ]]; then
 fi
 
 (cd "$repo_dir" && just _prune-editor-extensions-diff)
+(cd "$repo_dir" && just _retired-apps)
 for editor in code cursor; do
   case "$editor" in
     code) cli="/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"; editor_file="${repo_dir}/home/.dotfiles/vscode-family/extensions.code.txt" ;;
