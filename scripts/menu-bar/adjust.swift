@@ -141,9 +141,7 @@ func run() throws {
 
    func apply(_ top: [Int], _ bottom: [Int], _ height: Int) throws {
       let topHex = hex(top), bottomHex = hex(bottom)
-      func generate(width: Int, height canvasHeight: Int, in directory: URL) throws -> URL {
-         sequence += 1
-         let name = "Menu Bar Gradient \(timestamp.string(from: Date()))-\(session)-\(sequence).png"
+      func generate(width: Int, height canvasHeight: Int, current: URL? = nil) throws -> URL {
          let generated = scratch.appendingPathComponent("gradient.png")
          let p = Process()
          p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -152,14 +150,22 @@ func run() throws {
          try p.run()
          p.waitUntilExit()
          guard p.terminationStatus == 0 else { throw problem("Could not generate the wallpaper.") }
-         let file = directory.appendingPathComponent(name)
+         // Reapplying the same PNG under a new name triggers a fresh WallpaperAgent
+         // update. Compare the actual pixels' encoded image, including its size.
+         if once, let current, current.deletingLastPathComponent() == variants,
+            FileManager.default.contentsEqual(atPath: current.path, andPath: generated.path) {
+            return current
+         }
+         sequence += 1
+         let name = "Menu Bar Gradient \(timestamp.string(from: Date()))-\(session)-\(sequence).png"
+         let file = (dryRun ? scratch : variants).appendingPathComponent(name)
          try Data(contentsOf: generated).write(to: file, options: .atomic)
          return file
       }
 
       print("Top #\(topHex)   Bottom #\(bottomHex)   strip \(height) px")
       if dryRun {
-         let file = try generate(width: 3456, height: 2234, in: scratch)
+         let file = try generate(width: 3456, height: 2234)
          print("Dry run: \(file.lastPathComponent)")
          try FileManager.default.removeItem(at: file)
          fflush(stdout)
@@ -178,12 +184,18 @@ func run() throws {
          let bounds = screen.convertRectToBacking(screen.frame)
          let width = Int(bounds.width.rounded()), canvasHeight = Int(bounds.height.rounded())
          let size = "\(width)×\(canvasHeight)"
-         let file = try files[size] ?? generate(width: width, height: canvasHeight, in: variants)
+         let current = desk.desktopImageURL(for: screen)
+         let file = try files[size] ?? generate(width: width, height: canvasHeight, current: current)
          files[size] = file
+         if once && current == file {
+            print("  \(screen.localizedName) (\(size)) already matches")
+            continue
+         }
          targets.append((screen, file))
          print("  \(screen.localizedName) (\(size)) [\(file.lastPathComponent)]")
       }
 
+      if targets.isEmpty { return }
       var requested: [(screen: NSScreen, file: URL)] = []
       var failures: [String] = []
       for (screen, file) in targets {
@@ -197,7 +209,7 @@ func run() throws {
       }
       // Wait once for the whole batch. Readback can lag behind the setter.
       var pending = requested
-      for _ in 0..<(once ? 30 : 5) where !pending.isEmpty {
+      for _ in 0..<(once ? 150 : 5) where !pending.isEmpty {
          RunLoop.current.run(until: Date().addingTimeInterval(0.1))
          pending = requested.filter {
             desk.desktopImageURL(for: $0.screen)?.lastPathComponent != $0.file.lastPathComponent
