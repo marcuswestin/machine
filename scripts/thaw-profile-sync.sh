@@ -72,7 +72,7 @@ open "thaw://open-settings"
 open -R "$profile"
 if [[ "${MACHINE_SETTINGS_INTERACTIVE:-}" == 1 ]]; then
   source "${repo_dir}/scripts/settings-prompt.sh"
-  settings_prompt "$message"
+  confirm_prompt "$message" "Record this Thaw profile as applied?"
 else
 bash "${repo_dir}/scripts/attention.sh" "Apply saved Thaw profile" "$message"
 osascript - "$message" <<'APPLESCRIPT' > /dev/null

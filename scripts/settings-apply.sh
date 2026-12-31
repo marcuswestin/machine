@@ -6,13 +6,20 @@ source "${repo_dir}/scripts/settings-prompt.sh"
 cd "$repo_dir"
 
 if [[ "${MACHINE_SYNC:-}" == 1 ]]; then
-  changes="$(git status --porcelain=v1 --untracked-files=normal)"
+  changes="$(git status --porcelain=v1 --untracked-files=all | awk '
+    /^\?\?/ { untracked++; next }
+    substr($0, 1, 1) != " " { staged++ }
+    substr($0, 2, 1) != " " { unstaged++ }
+    END {
+      if (NR) printf "%d files changed (%d staged, %d unstaged, %d untracked).", NR, staged, unstaged, untracked
+    }
+  ')"
   if [[ -n "$changes" ]]; then
-    printf 'This checkout has uncommitted changes. Sync will use the files on disk.\n%s\n' "$changes"
-    printf 'Apply this checkout anyway? [y/N] '
+    printf '%s\n' "$changes"
+    printf 'Run full sync using the local files, including uncommitted changes? [y/N] '
     IFS= read -r answer || answer=""
     if [[ "$answer" != y && "$answer" != Y ]]; then
-      printf 'Sync cancelled before applying any changes.\n'
+      printf 'Full sync cancelled.\n'
       exit 0
     fi
   fi
@@ -21,8 +28,7 @@ fi
 # The full pass closes only apps with a saved setting that currently differs.
 partial_hint='To apply without quitting or restarting any apps, run: just partial-apply-to-machine'
 printf '%s\n' "$partial_hint"
-printf 'Checking Codex configuration before the full apply...\n'
-bun "${repo_dir}/scripts/codex-config-sync.ts" preflight
+bash scripts/step.sh "Check Codex before restarting apps" bun "${repo_dir}/scripts/codex-config-sync.ts" preflight
 printf 'Preparing the app restart plan (this can take several seconds)...\n'
 plan="$(MACHINE_RESTART_STRICT=1 just _restart-plan)"
 printf 'Docker settings import, export, and apply are disabled for now.\n'
@@ -48,27 +54,18 @@ if { [[ "${TERM_PROGRAM:-}" == iTerm.app ]] && [[ " $plan " == *"iTerm"* ]]; } \
 fi
 
 confirm_status=0
-confirm_prompt "Step 1 of 4 — Prepare this Mac
+confirm_prompt "Full sync will apply system defaults, packages, dotfiles and editor extensions.
+${MACHINE_BOOTSTRAP:+It will also build Omi Bench and review any remaining prune candidates.}
 
-1. This will quit these running apps, apply their changed settings, and reopen
-   them in the background:
-${plan:-   None detected.}
-   Save work in those apps first. Run from Terminal.app if your current
-   terminal is listed.
-2. ${partial_hint}
-   Docker settings import, export, and apply are disabled for now.
-3. Be ready for sudo and native permission/import prompts. This runs the full
-   apply-to-machine: system defaults, missing packages, dotfiles, and editor extensions.
-   ${MACHINE_BOOTSTRAP:+Bootstrap also installs Omi Bench and offers a separate prune review.}
-4. Before continuing, save the current Thaw layout and configuration into
-   a profile and export that profile to Desktop as a backup. Keep the backup
-   outside the repo. On a fresh Mac with no Thaw setup, there is nothing to
-   back up. Raycast native export/import is paused for the Spotlight trial.
+Apps to restart if running
+${plan:-None}
 
-${removals:+After a successful apply, remove these reviewed items:
+Save work in these apps first. Use Terminal.app if your current terminal is listed.
+If you use Thaw, export your current profile to Desktop before continuing.
+${removals:+
+Remove after successful setup
 $removals}
-
-Nothing has been applied or quit yet." "Restart the apps above and apply?" || confirm_status=$?
+" "Apply settings and restart the listed apps?" || confirm_status=$?
 if (( confirm_status == 2 )); then
   printf 'Nothing was applied or quit. %s\n' "$partial_hint"
   exit 0
@@ -137,13 +134,12 @@ for app in "${restart_apps[@]}"; do
   fi
 done
 
-printf '\nStep 2 of 4 — Apply repository settings\n'
 # Native imports retain their content hashes; only the acknowledgement UI changes.
 export MACHINE_SETTINGS_INTERACTIVE=1 MACHINE_APPLY_MODE=full
 apply_settings() {
   just _apply-to-machine || return
   if [[ "${MACHINE_BOOTSTRAP:-}" == 1 ]]; then
-    just setup-omi-bench
+    bash scripts/step.sh "Build and install Omi Bench" just setup-omi-bench
   fi
 }
 if ! apply_settings; then
@@ -157,7 +153,6 @@ if ! apply_settings; then
   exit 1
 fi
 
-printf '\nStep 3 of 4 — Restart apps and run settings checks\n'
 for app in "${previously_running[@]}"; do
   if ! app_running "$app"; then
     printf 'Restoring %s in the background...\n' "$app"
@@ -169,29 +164,17 @@ if [[ -n "$removals" ]]; then
     printf 'Removal candidates changed. Review them again with just review-out.\n' >&2
     exit 1
   fi
-  just _sync-removals
+  bash scripts/step.sh "Remove reviewed apps, extensions and data" just _sync-removals
 fi
 if [[ "${MACHINE_BOOTSTRAP:-}" == 1 ]]; then
   just prune
 fi
-just diff settings
-printf 'Settings checks finished. Preparing the final visual checklist...\n'
+bash scripts/step.sh --report "Check saved settings" just diff settings
+settings_prompt "Verify the visible result
 
-docker_review='Docker settings import, export, and apply are disabled for now.'
-
-settings_prompt "Step 4 of 4 — Verify the visible result
-
-The report above checked saved preferences.
-
-1. Review the report above. Resolve DIFF, MISSING, or UNVERIFIED items before
-   confirming, except Docker while its settings sync is disabled. A command completing
-   does not mean all settings match.
-${docker_review}
-
-If a mismatch remains, Ctrl-C leaves verification unfinished. Full checklist:
+Check the settings above and resolve any DIFF, MISSING or UNVERIFIED items.
+Docker sync is paused. If a mismatch remains, press Ctrl-C to stop.
+Full checklist
 docs/reviews/2026-09-27-settings-acceptance.md"
 
-printf '\nApply completed and you confirmed the visual checklist.\n'
-printf 'This acknowledgement is not an automated proof of every app setting.\n'
-printf 'No reboot was requested by this recipe. Review any macOS logout/restart prompts.\n'
-printf 'No changes were committed or pushed.\n'
+printf '\nFull sync complete. Visual checks confirmed.\n'

@@ -19,8 +19,8 @@ shell and preserve existing scripts unless a change calls for a rewrite.
   checks. It does not replace the `review-machine-repo` security/upgrade review.
   Validate changes with `bun test scripts/doctor.test.ts` and a live `just check machine`;
   access failures must remain unverified, never healthy.
-- Steady-state apply command: `just apply-to-machine` (full: asks `[Y/n]`, default
-  yes, before restarting affected apps). `just partial-apply-to-machine` applies the
+- Steady-state apply command: `just apply-to-machine` (full: asks `[y/N]`, default
+  no, before restarting affected apps). `just partial-apply-to-machine` applies the
   same declarations without quitting apps; `just update` uses it, and `up.sh` runs it
   before the full apply so the declared tools exist. Both install missing Homebrew
   packages but does not upgrade already-installed formulae or casks

@@ -5,6 +5,7 @@ export PATH := "/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/op
 REPO := justfile_directory()
 HOST := env_var_or_default("MACHINE_HOST", "machine")
 NIX_CMD := "nix --extra-experimental-features 'nix-command flakes'"
+STEP := "bash scripts/step.sh"
 
 # List all public workflows in order.
 help:
@@ -24,7 +25,7 @@ activity:
 review-out:
     @bun "{{ REPO }}/scripts/sync-review.ts" choose
 
-# Apply repo settings to this Mac. Confirm app restarts first.
+# Apply repo settings to this Mac. Confirm app restarts first (default no).
 [group('Configure')]
 apply-to-machine mode="full":
     #!/usr/bin/env bash
@@ -39,7 +40,6 @@ apply-to-machine mode="full":
 # Apply repo declarations and write settings files without quitting or restarting apps.
 [group('Configure')]
 partial-apply-to-machine:
-    @printf 'Starting partial-apply-to-machine: no apps will be quit or restarted.\n'
     @MACHINE_APPLY_MODE=partial just _apply-to-machine
 
 # Import reviewed settings from this Mac. Scopes include thaw, web-apps and removals.
@@ -170,7 +170,7 @@ prune mode="prompt":
           printf 'No interactive terminal; nothing was removed. Run just prune in a terminal to confirm.\n'
           exit 0
         fi
-        printf 'Remove these packages, extensions and retired apps? Homebrew may quit affected apps. [y/N] '
+        printf 'Remove these packages, extensions, retired apps and data? Homebrew may quit affected apps. [y/N] '
         IFS= read -r answer || answer=""
         case "$answer" in
           y|Y|yes|YES|Yes) ;;
@@ -184,10 +184,10 @@ prune mode="prompt":
       apply) ;;
       *) printf 'usage: just prune [prompt|plan|apply]\n' >&2; exit 64 ;;
     esac
-    printf 'Removing the listed packages, extensions and retired apps...\n'
-    bun "{{ REPO }}/scripts/desktop-apps.ts" apply
+    printf 'Removing the listed packages, extensions, retired apps and data...\n'
     just _prune-homebrew-apply
     just _prune-editor-extensions-apply
+    bun "{{ REPO }}/scripts/desktop-apps.ts" apply
 
 # Format changed files and check the repo before committing.
 [group('Develop')]
@@ -288,9 +288,7 @@ git-auth: _git-auth
 
 # Private implementation recipes.
 _apply-to-machine: _check-macos
-    @echo "Validating Codex configuration before making changes..."
-    @bun "{{ REPO }}/scripts/codex-config-sync.ts" preflight
-    @echo "Preparing sudo access for the machine apply..."
+    @{{ STEP }} "Validate Codex configuration" bun "{{ REPO }}/scripts/codex-config-sync.ts" preflight
     @scripts/with-sudo-keepalive.sh just _apply
 
 _chezmoi-apply:
@@ -298,10 +296,6 @@ _chezmoi-apply:
     @bash "{{ REPO }}/scripts/setup-handy.sh" "{{ REPO }}"
     @echo "Applying managed dotfiles with chezmoi..."
     chezmoi apply --force --no-tty --source "{{ REPO }}/home"
-    @for file in .continuerc.json config.ts config.yaml; do \
-      link="$HOME/.continue/$file"; \
-      if [[ -L "$link" && "$(readlink "$link")" == "{{ REPO }}/home/.dotfiles/continue/$file" ]]; then unlink "$link"; fi; \
-    done
     @echo "Docker settings import, export, and apply are disabled for now."
     @"{{ REPO }}/scripts/aerospace-reload-config.sh"
 
@@ -325,9 +319,9 @@ _retired-apps:
 
 _sync-removals:
     @bun "{{ REPO }}/scripts/sync-review.ts" validate
-    @bun "{{ REPO }}/scripts/desktop-apps.ts" apply
     @scripts/editor-extensions.sh prune-selected
     @scripts/prune-homebrew.sh selected "{{ HOST }}"
+    @bun "{{ REPO }}/scripts/desktop-apps.ts" apply
 
 _doctor *args:
     @bun "{{ REPO }}/scripts/doctor.ts" {{ args }}
@@ -342,7 +336,7 @@ _upgrade *casks: _check-macos
     @bash scripts/upgrade-homebrew-casks.sh "{{ HOST }}" "$@"
 
 _update-all: _check-macos
-    {{ NIX_CMD }} flake update nix-homebrew homebrew-cask homebrew-anomalyco-tap homebrew-nikitabobko-tap homebrew-steipete-tap
+    {{ NIX_CMD }} flake update nix-homebrew homebrew-cask homebrew-anomalyco-tap homebrew-nikitabobko-tap homebrew-steipete-tap homebrew-openai-tools
     @just partial-apply-to-machine
     @scripts/update-homebrew-apps.sh "{{ HOST }}"
     @just _upgrade
@@ -385,10 +379,12 @@ _raycast-import-force:
 _apply:
     #!/usr/bin/env bash
     set -euo pipefail
-    printf 'Validating Codex configuration...\n'
-    bun "{{ REPO }}/scripts/codex-config-sync.ts" preflight
-    printf 'Checking which app settings will need a restart (this can take several seconds)...\n'
-    pending="$(bun "{{ REPO }}/scripts/restart-plan.ts")"
+    # Full sync plans restarts before it closes apps. Only the partial
+    # pass needs a separate list of apps that still need a restart.
+    pending=""
+    if [[ "${MACHINE_APPLY_MODE:-partial}" != full ]]; then
+      pending="$(bun "{{ REPO }}/scripts/restart-plan.ts")"
+    fi
     # The login LaunchAgent is loaded during the system switch. Defer it until
     # this apply has cleared quarantine and installed settings; apps are opened
     # explicitly at the end of _after-switch. The PID lets login ignore a stale
@@ -397,19 +393,31 @@ _apply:
     mkdir -p "$(dirname "$startup_marker")"
     printf '%s\n' "$$" > "$startup_marker"
     trap 'rm -f "$startup_marker"' EXIT
-    printf 'Checking Apple Command Line Tools and available updates (this can take a while)...\n'
-    bash "{{ REPO }}/scripts/setup-clt.sh"
-    printf 'Applying the Nix system generation, macOS defaults, and Homebrew declarations...\n'
-    printf 'Evaluation, downloads, and installation can take several minutes. Follow any sudo or macOS prompts.\n'
-    just _system-switch
-    printf 'System switch complete. Applying user files and app settings...\n'
+    if [[ "${MACHINE_CLT_CHECKED:-}" != 1 ]]; then
+      {{ STEP }} "Check Apple Command Line Tools" bash "{{ REPO }}/scripts/setup-clt.sh"
+    fi
+    # Apps can write preferences as they quit. Recheck those defaults before
+    # reusing the system switch completed by this invocation of up.sh.
+    defaults_changed=1
+    if [[ "${MACHINE_SYSTEM_APPLIED:-}" == 1 && "${MACHINE_APPLY_MODE:-}" == full ]]; then
+      defaults="$(bun "{{ REPO }}/scripts/check-app-defaults.ts" "{{ HOST }}")"
+      if [[ -z "$defaults" ]]; then
+        defaults_changed=0
+        printf 'System already applied in this run. App defaults match.\n'
+      fi
+    fi
+    if (( defaults_changed )); then
+      {{ STEP }} "Apply Nix, macOS defaults and Homebrew packages" just _system-switch
+    fi
     just _after-switch
-    echo "Machine setup complete."
     if [[ "${MACHINE_APPLY_MODE:-partial}" != full && -n "$pending" ]]; then
       printf 'Settings files were written; these apps load them on their next restart:\n%s\n' "$pending"
       printf 'Restart them yourself, or run just apply-to-machine from Terminal.app when ready.\n'
     fi
-    just _prune-check
+    # Bootstrap reviews selected removals in c-sync and runs just prune after.
+    if [[ "${MACHINE_BOOTSTRAP:-}" != 1 ]]; then
+      just _prune-check
+    fi
 
 # System switch
 ###############
@@ -423,44 +431,34 @@ _system-switch host=HOST:
 
 # Clear quarantine before settings reloads or app launches; apply settings before Xcode.
 _after-switch:
-    @echo "Clearing quarantine on declared apps..."
-    @just _unquarantine-cask-apps
-    @echo "Applying Codex and CodexBar settings..."
-    @bun "{{ REPO }}/scripts/codex-config-sync.ts" apply
-    @bash "{{ REPO }}/scripts/codexbar-settings-sync.sh" apply
-    @echo "Applying or checking declared app preferences..."
+    @{{ STEP }} "Clear quarantine on declared apps" just _unquarantine-cask-apps
+    @{{ STEP }} "Apply Codex settings" bun "{{ REPO }}/scripts/codex-config-sync.ts" apply
+    @{{ STEP }} "Apply CodexBar settings" bash "{{ REPO }}/scripts/codexbar-settings-sync.sh" apply
     @if [[ "${MACHINE_APPLY_MODE:-partial}" == full ]]; then \
-      bun "{{ REPO }}/scripts/app-preferences.ts" apply; \
+      {{ STEP }} "Apply app preferences" bun "{{ REPO }}/scripts/app-preferences.ts" apply; \
     else \
-      bun "{{ REPO }}/scripts/app-preferences.ts" apply-unless-running; \
+      {{ STEP }} "Apply preferences for closed apps" bun "{{ REPO }}/scripts/app-preferences.ts" apply-unless-running; \
     fi
-    @just _chezmoi-apply
-    @echo "Checking setup steps that may need native prompts..."
+    @{{ STEP }} "Check Handy model and apply dotfiles" just _chezmoi-apply
     @just _attention-required
-    @echo "Ensuring declared code repositories are present..."
-    @just _ensure-code-repos
-    @echo "Installing editor extensions (may take a while)..."
-    @just _install-editor-extensions
-    @echo "Opening startup apps..."
-    @just _launch-startup-apps
+    @{{ STEP }} "Check code repositories" just _ensure-code-repos
+    @{{ STEP }} "Install editor extensions" just _install-editor-extensions
+    @{{ STEP }} "Start login apps" just _launch-startup-apps
     @if [[ "${MACHINE_APPLY_MODE:-partial}" == full ]]; then \
-      echo "Restoring the declared display layout..."; \
-      just _display-layout-apply; \
+      {{ STEP }} --report "Apply display layout" just _display-layout-apply; \
     fi
-    @echo "Applying the declared menu bar wallpaper to all connected displays..."
-    @just edit-menu-bar --once
-    @echo "Reloading AeroSpace configuration..."
-    @"{{ REPO }}/scripts/aerospace-reload-config.sh"
+    @{{ STEP }} "Apply menu bar wallpaper" just edit-menu-bar --once
+    @{{ STEP }} "Reload AeroSpace" "{{ REPO }}/scripts/aerospace-reload-config.sh"
 
 _attention-required:
-    @echo "Checking attention-required setup: Xcode/App Store, GitHub authentication, and Thaw profiles."
-    @just _setup-xcode
+    @{{ STEP }} "Check Xcode and iOS Simulator" just _setup-xcode
     @just _git-auth
     @if [[ "${MACHINE_APPLY_MODE:-partial}" == full ]]; then \
       just _raycast-settings-sync; just _thaw-profile-sync; just setup-web-apps; \
     else \
-      bun "{{ REPO }}/scripts/safari-web-apps.ts" check; \
-      just _thaw-profile-sync check; bash "{{ REPO }}/scripts/raycast-settings-sync.sh" "{{ REPO }}" check; \
+      {{ STEP }} "Check Safari web apps" bun "{{ REPO }}/scripts/safari-web-apps.ts" check; \
+      {{ STEP }} "Check Thaw profile" just _thaw-profile-sync check; \
+      bash "{{ REPO }}/scripts/raycast-settings-sync.sh" "{{ REPO }}" check; \
     fi
     @echo "Weather menu item: confirm System Settings > Menu Bar > Weather during the final visual check."
 

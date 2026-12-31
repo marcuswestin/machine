@@ -10,17 +10,29 @@ Run `just` or `just help` for all public commands. The Core group comes last.
 3. `just c-sync` applies the checked-out settings and selected removals. It
    requires an explicit Y before continuing with uncommitted changes.
 
-The `up.sh` entrypoint pulls the repo, installs the toolchain with a partial
-apply, then runs the guided sync. It builds the local Omi Bench companion,
+The `up.sh` entrypoint asks for approval before updating the checkout or
+applying settings. Type `y` to proceed. Enter declines changes. It pulls the
+repo, installs the toolchain with a partial apply, then runs the guided sync.
+Setup requests sudo at launch and refreshes the authorization during both
+passes. After affected apps quit, sync checks the declared app defaults.
+It repeats the system switch only if defaults differ or cannot be verified.
+macOS may request authorization again if the timestamp expires or is revoked.
+Sync builds the local Omi Bench companion,
 applies selected removals and offers a separate review of remaining prune
 candidates before verifying settings. Install manual apps such as Phosphor
 separately.
+
+In a terminal, `./up.sh` shows when each setup step starts and updates its
+elapsed time once per second. Completed steps retain their duration. Prompts
+and the final settings report stay visible. A failed step shows the last 20
+lines and the path to its full output. Use `MACHINE_PROGRESS=0 ./up.sh` for
+streaming command output.
 
 Run only the steps you need. Commands that compare or validate state do not
 apply settings. `just discover` writes only ignored local reports.
 
 - `just apply-to-machine [full|dotfiles]`: repo → Mac. Full (the default) asks
-  `[Y/n]` before restarting affected apps, then guides native imports. Dotfiles
+  `[y/N]` before restarting affected apps, then guides native imports. Dotfiles
   limits the scope to chezmoi, Handy's pinned model, and AeroSpace reload.
 - `just partial-apply-to-machine`: repo → Mac without quitting or restarting apps.
   It installs missing packages and writes all settings files it safely can.
@@ -35,13 +47,13 @@ apply settings. `just discover` writes only ignored local reports.
 - `just review-out`: review the outgoing diff and record removal choices in `config/desktop-apps.json`.
 - `just prepare`: format changed files, check decisions, run tests and show the proposed changes.
 - `just sync`: apply the repo after confirmation. Only after a successful apply,
-  remove reviewed packages, extensions and retired apps that are still candidates.
+  remove reviewed packages, extensions, retired apps and data that are still present.
   Unselected items stay installed. Use `just update` separately for package upgrades.
 - `just discover [global|apps|snapshot [tracked|global]]`: find unmanaged
   candidates or capture ignored local inventory for later review.
 - `just update [all|casks [cask…]]`: update Homebrew pins and packages, or
   upgrade managed casks only.
-- `just prune`: list undeclared Homebrew packages, editor extensions and retired apps, then
+- `just prune`: list undeclared Homebrew packages, editor extensions, retired apps and data, then
   ask whether to remove them (default: no). `just prune plan` only previews;
   `just prune apply` removes them explicitly without a prompt. Changed
   dotfiles are not prune candidates.
@@ -60,12 +72,22 @@ Use `app.<bundle ID>`, `web.<Safari app name>`, `homebrew.formula.<name>`,
 `homebrew.cask.<token>` or `editor.<publisher.extension>`. An editor entry
 applies to both editors. Keep ignored items out of install and removal lists.
 
+Record retired files and directories in `config/retirements.json` with an owner,
+type and exact path relative to the home directory. Keep entries across releases
+so machines that skip an update still receive the cleanup. Missing paths need
+no action. A different file type or a symlink stops the removal.
+
+Continue's extension is retired in both editors through `config/desktop-apps.json`.
+After uninstalling it, sync moves its home directory, including sessions,
+indexes and old configuration links, and its editor storage to Trash.
+Review these paths with `just prune plan` before running `just c-sync`.
+
 Use `just app retire NAME` to mark a standalone app for removal. If you already
 uninstalled an app on the reference Mac, run `just import-from-machine removals`
 there. Confirm each missing declaration you want to retire. Review and commit
 the changes, then pull them on the other Mac and run `just prune plan`. Only
 `just prune` with confirmation or explicit `just prune apply` performs removals.
-Finder moves retired standalone apps and Safari web apps to Trash. Homebrew and
+macOS `trash` moves retired files, directories, standalone apps and Safari web apps to Trash. Homebrew and
 the editors handle their own removals. Standalone app candidates require an
 explicit retirement record, and Safari web apps must match the recorded URL.
 
@@ -84,7 +106,7 @@ Use `just import-from-machine codex` to review and selectively promote Mac
 values into the repo in a terminal.
 
 `just apply-to-machine` plans affected app restarts, shows the plan, and asks
-`[Y/n]` (Enter means yes; `n` exits without changes). It also guides Thaw import,
+`[y/N]` (Enter or `n` exits without changes). It also guides Thaw import,
 display layout, and native consent. Run it from Terminal.app if it needs to quit
 your current terminal.
 

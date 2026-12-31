@@ -12,7 +12,7 @@ MACHINE_HOST="${MACHINE_HOST:-machine}"
 NIX_INSTALL_URL="${NIX_INSTALL_URL:-https://install.determinate.systems/nix}"
 
 info() {
-  printf '\n==> %s\n' "$*"
+  printf '==> %s\n' "$*"
 }
 
 check_macos() {
@@ -65,6 +65,7 @@ start_sudo_keepalive() {
 
   # Prompt once up front. Later privileged commands still need to invoke `sudo`
   # explicitly; this only keeps the timestamp warm while setup runs.
+  printf 'Authorize setup with Touch ID or your Mac password.\n'
   sudo -v
 
   # Refresh the sudo timestamp without prompting. If the timestamp is revoked or
@@ -94,16 +95,35 @@ install_nix() {
 }
 
 git_cmd() {
-  nix_cmd shell nixpkgs#git -c git "$@"
+  nix_cmd shell --quiet nixpkgs#git -c git "$@"
 }
+
+update_repo() (
+  # This script can run before the checkout contains scripts/step.sh.
+  if [[ "${MACHINE_PROGRESS:-1}" == 1 && -t 1 && "${TERM:-}" != dumb ]]; then
+    SECONDS=0
+    elapsed() { printf '\r> %02d:%02d' "$((SECONDS / 60))" "$((SECONDS % 60))"; }
+    elapsed
+    while sleep 1; do elapsed; done &
+    timer=$!
+    finish_update() {
+      local status=$?
+      kill "$timer" 2>/dev/null || true
+      wait "$timer" 2>/dev/null || true
+      elapsed
+      if (( status == 0 )); then printf '\n'; else printf '  failed (%d)\n' "$status"; fi
+    }
+    trap finish_update EXIT
+  fi
+  # pull fetches the branch itself. Avoid a second network round trip.
+  git_cmd -C "$REPO_DIR" checkout --quiet "$REPO_REF"
+  git_cmd -C "$REPO_DIR" pull --quiet --ff-only origin "$REPO_REF"
+)
 
 clone_repo() {
   if [ -d "$REPO_DIR/.git" ]; then
-    info "Repo already cloned at $REPO_DIR"
     info "Updating repo to latest $REPO_REF"
-    git_cmd -C "$REPO_DIR" fetch origin "$REPO_REF"
-    git_cmd -C "$REPO_DIR" checkout "$REPO_REF"
-    git_cmd -C "$REPO_DIR" pull --ff-only origin "$REPO_REF"
+    update_repo
     return
   fi
 
@@ -120,7 +140,7 @@ clone_repo() {
 setup_machine() {
   info "Running repo machine setup"
   cd "$REPO_DIR"
-  MACHINE_HOST="$MACHINE_HOST" bash scripts/up-local.sh
+  MACHINE_HOST="$MACHINE_HOST" MACHINE_BOOTSTRAP=1 bash scripts/up-local.sh
 }
 
 main() {
@@ -130,13 +150,17 @@ main() {
     return
   fi
 
+  printf 'Update the checkout, install missing tools and apply settings without restarting apps? [y/N] '
+  if ! IFS= read -r answer || [[ "$answer" != [yY] && "$answer" != [yY][eE][sS] ]]; then
+    printf 'Setup cancelled.\n'
+    return
+  fi
   start_sudo_keepalive
+  printf '\n'
   load_nix
   install_nix
   clone_repo
   setup_machine
-
-  info "Machine setup complete"
 }
 
 main "$@"

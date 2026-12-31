@@ -31,3 +31,14 @@ results for each review. Keep raw inventories and usage data local.
   The selected removals on this Mac are Omi Computer and Continue in VS Code.
 - Updated bootstrap to run guided sync, install the local Omi Bench
   companion and review remaining prune candidates before verification.
+
+## 2026-12-31
+
+- Completed full sync, verified the Thaw profile and installed Omi Bench.
+  Removed Continue from the editors and moved its retired data and Omi
+  Computer to Trash. The final prune preview was empty.
+- Fixed Homebrew activation and pinned Tart's new tap. All 42 Brewfile
+  entries were satisfied. Machine health reported zero failures and one
+  Time Machine warning. Docker settings remain unverified.
+- Added timed setup steps and default-no prompts. Tested reuse of the
+  first system switch in an isolated run with matching and changed defaults.

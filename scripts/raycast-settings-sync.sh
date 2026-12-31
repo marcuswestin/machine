@@ -40,14 +40,14 @@ printf 'Raycast settings export changed; opened %s for import.\n' "$out" >&2
 open "$out"
 if [[ "${MACHINE_SETTINGS_INTERACTIVE:-}" == 1 ]]; then
   source "${repo_root}/scripts/settings-prompt.sh"
-  settings_prompt "Apply saved Raycast settings:
+  confirm_prompt "Apply saved Raycast settings:
 
 1. In the Raycast import window, review the settings being imported.
 2. Complete the native import from:
 $out
 3. Check the hotkey and appearance. Return here after the import completes.
 
-Ctrl-C leaves this import pending."
+Ctrl-C leaves this import pending." "Record this Raycast import as complete?"
 else
 "$repo_root/scripts/attention.sh" \
   "Raycast import needs attention" \

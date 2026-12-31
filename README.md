@@ -11,7 +11,8 @@ when needed:
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/marcuswestin/machine/main/up.sh)"
 ```
 
-Rerun the same command to refresh an existing Mac. It pulls the latest
+Rerun the same command to refresh an existing Mac. Type `y` to start setup.
+Enter declines changes. The script pulls the latest
 `main` with a fast-forward, installs missing packages, applies settings and
 builds Omi Bench. The guided sync shows approved removals and prompts separately
 for any remaining prune candidates. Use `just update` for package upgrades.
